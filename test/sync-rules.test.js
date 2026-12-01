@@ -46,14 +46,15 @@ test("comments, blank lines and glob pieces are understood", () => {
   assert.equal(excluded("a1.md", "a[!0-9].md"), false);
 });
 
-// A rule can put things back, so the two hard exclusions are checked first
-// and no rule can undo them.
+// Only the plugin's own trash stays out by machinery; everything else is
+// decided by the rules alone.
 const skipped = (path, text) => hardExcluded(path) || isExcluded(path, false, rules(text));
 
-test(".git and .textus are never synced, whatever the rules say", () => {
-  assert.equal(skipped(".git/config", ""), true);
-  assert.equal(skipped(".git/config", "!.git/\n!.git/config"), true);
-  assert.equal(skipped(".textus/plugins/x/y.json", ""), true);
+test("no rules come built in: what syncs is what the rules say", () => {
+  assert.equal(skipped(".git/config", ""), false);
+  assert.equal(skipped(".git/config", ".git/"), true);
+  assert.equal(skipped(".textus/plugins/x/y.json", ""), false);
+  assert.equal(skipped(".textus/plugins/x/y.json", ".textus/"), true);
   assert.equal(skipped("notes/a.md", ""), false);
 });
 

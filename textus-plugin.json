@@ -2,9 +2,13 @@
   "id": "luckylew23.github-sync",
   "name": "%name%",
   "publisher": "luckylew23",
-  "version": "0.3.0",
-  "engines": { "textus": ">=1.4.3" },
-  "platforms": ["desktop"],
+  "version": "0.3.1",
+  "engines": {
+    "textus": ">=1.4.3"
+  },
+  "platforms": [
+    "desktop"
+  ],
   "main": "host.js",
   "icon": "icon.svg",
   "license": "MIT",
@@ -19,16 +23,34 @@
     "background",
     "notifications"
   ],
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "contributes": {
     "commands": [
-      { "command": "luckylew23.github-sync.open", "title": "%cmd.open%" },
-      { "command": "luckylew23.github-sync.sync", "title": "%cmd.sync%" },
-      { "command": "luckylew23.github-sync.push", "title": "%cmd.push%" },
-      { "command": "luckylew23.github-sync.pull", "title": "%cmd.pull%" }
+      {
+        "command": "luckylew23.github-sync.open",
+        "title": "%cmd.open%"
+      },
+      {
+        "command": "luckylew23.github-sync.sync",
+        "title": "%cmd.sync%"
+      },
+      {
+        "command": "luckylew23.github-sync.push",
+        "title": "%cmd.push%"
+      },
+      {
+        "command": "luckylew23.github-sync.pull",
+        "title": "%cmd.pull%"
+      }
     ],
     "menus": {
-      "app/plugins": [{ "command": "luckylew23.github-sync.open" }]
+      "app/plugins": [
+        {
+          "command": "luckylew23.github-sync.open"
+        }
+      ]
     },
     "settingsPage": {
       "title": "%name%"

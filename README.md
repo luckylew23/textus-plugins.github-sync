@@ -37,7 +37,7 @@ A few rules are deliberate:
 
 Nothing is filtered by file type — Markdown, images, PDFs, `.html`, `.json` all sync. Only two things decide:
 
-1. **Rules** in the plugin's settings, one per line, written like `.gitignore`: a path, a folder ending in `/`, the wildcards `*`/`?`/`[...]`, a leading `/` to pin a rule to the top of the folder, a leading `!` to put back something an earlier rule excluded. The default rules drop `node_modules/`, the usual build folders and the OS's own files.
+1. **Rules** in the plugin's settings, one per line, written like `.gitignore`: a path, a folder ending in `/`, the wildcards `*`/`?`/`[...]`, a leading `/` to pin a rule to the top of the folder, a leading `!` to put back something an earlier rule excluded. Nothing is excluded unless you say so — the rules box starts empty.
 2. **A size limit**, 20 MB by default and adjustable; the plugin's own hard limit is 32 MB a file (the plugin bridge accepts at most a 32 MB response) and GitHub's is 100 MB. Files over the limit stay here, and the panel lists which ones.
 
 `.git`, `.textus` and `.trash` are never synced, whatever the rules say: the first would have the plugin reading its own commits, the second is the plugin's own data, and the third would let a trash's own copies travel back and forth.
