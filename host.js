@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.6";
+const VERSION = "0.4.7";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -53,6 +53,22 @@ function hardExcluded(rel) {
 // every save, and everything above it is left alone.
 const GITIGNORE_BEGIN = "# ── github-sync custom rules (managed) ──";
 const GITIGNORE_END = "# ── end github-sync custom rules ──";
+
+// The trash is this plugin's own folder: the copies of the versions a sync
+// discards. It never travels, and it is in the exclusion list from the
+// start so any other git tool in the folder leaves it alone too.
+const DEFAULT_CUSTOM_RULES = ".trash/\n";
+
+/** The rules with the trash in them, whatever the user wrote. */
+function withTrashRule(text) {
+  const lines = String(text || "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (!lines.some((line) => line === ".trash/" || line === ".trash"))
+    lines.unshift(".trash/");
+  return lines.join("\n") + "\n";
+}
 
 // Obsidian stores its settings as JSON under .obsidian/. Only these are worth
 // syncing (appearance, hotkeys, bookmarks…); the rest of .obsidian/ is cache
@@ -85,7 +101,7 @@ const DEFAULTS = {
   maxSizeEnabled: true, // when off, only the hard blob limit applies
   // The durable rules live in the folder's .gitignore, as the managed
   // block; this field mirrors them so the settings page can show them.
-  customRules: "",
+  customRules: DEFAULT_CUSTOM_RULES,
   gitignore: true, // follow the folder's own .gitignore
   obsidian: false, // sync Obsidian's own settings (.obsidian/*.json)
   commitMessage: "",
@@ -796,6 +812,9 @@ class GitHubSync {
       }
       delete this.config.rules;
       delete this.config.exclude;
+      // The trash belongs in the list from the start, so an older install
+      // that had no rules at all gets it too.
+      this.config.customRules = withTrashRule(this.config.customRules);
     }
     const base = await this.ctx.storage.project.get("base");
     if (base) this.base = { commit: base.commit || null, files: base.files || {} };
@@ -904,6 +923,9 @@ class GitHubSync {
         this.config.branch = String(message.branch || "main").trim() || "main";
         this.state.configured = true;
         await this.persist();
+        // The exclusion list is in the folder's .gitignore before the first
+        // sync, so the very first sync already knows what to leave out.
+        await this.syncCustomRules();
         this.broadcast();
         await this.firstConnection();
         return;
@@ -933,7 +955,7 @@ class GitHubSync {
           maxSizeEnabled: message.maxSizeEnabled !== false,
           // The custom rules are saved into the folder's .gitignore (the
           // managed block); the saved copy here mirrors them for the form.
-          customRules: String(message.customRules || ""),
+          customRules: withTrashRule(message.customRules),
           gitignore: message.gitignore !== false,
           obsidian: Boolean(message.obsidian),
           commitMessage: String(message.commitMessage || "").trim(),
@@ -1025,7 +1047,7 @@ class GitHubSync {
     } catch {
       // Missing is the ordinary case: the write below creates the file.
     }
-    const updated = updateGitignoreBlock(existing, this.config.customRules);
+    const updated = updateGitignoreBlock(existing, withTrashRule(this.config.customRules));
     if (updated === existing) return;
     try {
       await textus.files.write(path, new TextEncoder().encode(updated));
@@ -1420,4 +1442,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports.trashPath = trashPath;
   module.exports.blobSha = blobSha;
   module.exports.updateGitignoreBlock = updateGitignoreBlock;
+  module.exports.withTrashRule = withTrashRule;
+  module.exports.DEFAULT_CUSTOM_RULES = DEFAULT_CUSTOM_RULES;
 }

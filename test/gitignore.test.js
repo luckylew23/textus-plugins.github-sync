@@ -85,3 +85,24 @@ test("the block the plugin writes is read back by the rule parser", () => {
   assert.equal(isExcluded("notes/keep.md", false, rules), false);
   assert.equal(isExcluded("notes/other.md", false, rules), false);
 });
+
+// The trash is the plugin's own folder — the copies of the versions a sync
+// discards — and it is in the list from the first sync, before the user has
+// written a single rule.
+const { withTrashRule, DEFAULT_CUSTOM_RULES } = require("../host.js");
+
+test("the trash rule is in the default list, written into the .gitignore", () => {
+  assert.equal(DEFAULT_CUSTOM_RULES, ".trash/\n");
+  assert.equal(
+    updateGitignoreBlock("", DEFAULT_CUSTOM_RULES),
+    block(".trash/"),
+  );
+});
+
+test("the trash rule stays whatever the user writes", () => {
+  assert.equal(withTrashRule(""), ".trash/\n");
+  assert.equal(withTrashRule("node_modules/\n*.log"), ".trash/\nnode_modules/\n*.log\n");
+  // Already there — not added twice, and a bare .trash counts.
+  assert.equal(withTrashRule(".trash/\nnode_modules/"), ".trash/\nnode_modules/\n");
+  assert.equal(withTrashRule(".trash"), ".trash\n");
+});
