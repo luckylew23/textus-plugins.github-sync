@@ -2,7 +2,7 @@
   "id": "luckylew23.github-sync",
   "name": "%name%",
   "publisher": "luckylew23",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "engines": {
     "textus": ">=1.4.3"
   },
@@ -75,7 +75,7 @@
   "l10n": {
     "en": {
       "name": "GitHub Sync",
-      "description": "Keeps this folder as a normal git repository on GitHub: files keep their paths, one sync makes one commit, and nothing is ever deleted without you deleting it here.",
+      "description": "Keeps this folder as a normal git repository on GitHub: files keep their paths, one sync makes one commit, and nothing is ever deleted without you deleting it here. It writes the synced files into this folder (files.write) and checks GitHub in the background between syncs (background, desktop only).",
       "cmd.open": "GitHub Sync: Open",
       "cmd.sync": "GitHub Sync: Sync Now",
       "cmd.push": "GitHub Sync: Push",
@@ -200,7 +200,7 @@
     },
     "zh": {
       "name": "GitHub 同步",
-      "description": "把这个文件夹当作 GitHub 上的普通 git 仓库同步：路径不变、一次同步一个提交，你不在这里删，任何文件都不会被删。",
+      "description": "把这个文件夹当作 GitHub 上的普通 git 仓库同步：路径不变、一次同步一个提交，你不在这里删，任何文件都不会被删。它要把同步的文件写进这个文件夹（files.write），并在两次同步之间在后台检查 GitHub（background，仅桌面端）。",
       "cmd.open": "GitHub 同步：打开",
       "cmd.sync": "GitHub 同步：立即同步",
       "cmd.push": "GitHub 同步：推送",

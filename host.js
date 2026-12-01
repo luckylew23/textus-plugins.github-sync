@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.5";
+const VERSION = "0.4.6";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -108,6 +108,8 @@ function bytesToBase64(bytes) {
   return btoa(binary);
 }
 
+// GitHub's contents API carries file bytes as base64 — this is only that
+// wire format being unpacked and packed, never code or strings to run.
 function base64ToBytes(text) {
   const binary = atob(String(text || "").replace(/\s+/g, ""));
   const bytes = new Uint8Array(binary.length);
