@@ -57,22 +57,28 @@
       </div>
     </section>
 
-    <!-- The plugin's page in Settings (`contributes.settingsPage`). It is
-         a tab of its own, not the sidebar, so it is reachable before any
-         repository is chosen - which is where the older versions lost
-         people: their settings could only be seen after a sync. -->
+    <!-- The plugin's page in Settings (`contributes.settingsPage`). The
+         four steps follow the order of a first connection: who you are on
+         GitHub, the token that proves it, the repository to sync with, and
+         what stays out. The sidebar tab below only shows the sync itself. -->
     <section id="settings-page" hidden>
       <h2 data-i18n="page.title"></h2>
+      <p class="hint" data-i18n="setup.hint"></p>
 
-      <h3 data-i18n="account.title"></h3>
-      <p id="who" class="hint"></p>
+      <h3 data-i18n="setup.step1"></h3>
+      <input id="username" autocomplete="off" data-i18n-placeholder="setup.username.placeholder" />
+      <p class="hint" data-i18n="setup.username.hint"></p>
+
+      <h3 data-i18n="setup.step2"></h3>
       <div class="row">
         <input id="token" type="password" autocomplete="off" data-i18n-placeholder="setup.token.placeholder" />
         <button id="connect" class="primary" data-i18n="setup.connect"></button>
       </div>
+      <p id="who" class="hint"></p>
+      <p id="login-note" class="hint" hidden></p>
       <p class="hint" data-i18n="setup.token.hint"></p>
 
-      <h3 data-i18n="repo.title"></h3>
+      <h3 data-i18n="setup.step3"></h3>
       <label for="repos" data-i18n="setup.repo.pick"></label>
       <select id="repos"></select>
       <div class="row">
@@ -95,6 +101,17 @@
         </label>
         <button id="create" class="primary" data-i18n="setup.create"></button>
       </div>
+
+      <h3 data-i18n="setup.step4"></h3>
+      <label class="check">
+        <input id="gitignore" type="checkbox" checked />
+        <span data-i18n="settings.gitignore"></span>
+      </label>
+      <p class="hint" data-i18n="settings.gitignore.hint"></p>
+
+      <label for="rules" data-i18n="settings.rules"></label>
+      <p class="hint" data-i18n="settings.rules.hint"></p>
+      <textarea id="rules" rows="10" spellcheck="false" data-i18n-placeholder="settings.rules.placeholder"></textarea>
 
       <h3 data-i18n="sync.title"></h3>
 
@@ -146,10 +163,6 @@
       <label for="max-size" data-i18n="settings.maxSize"></label>
       <p class="hint" data-i18n="settings.maxSize.hint"></p>
       <input id="max-size" type="number" min="1" max="32" step="1" value="20" />
-
-      <label for="rules" data-i18n="settings.rules"></label>
-      <p class="hint" data-i18n="settings.rules.hint"></p>
-      <textarea id="rules" rows="10" spellcheck="false"></textarea>
 
       <label for="commit-message" data-i18n="settings.commit"></label>
       <input id="commit-message" data-i18n-placeholder="settings.commit.placeholder" />

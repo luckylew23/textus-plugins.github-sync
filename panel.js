@@ -15,6 +15,7 @@
 
   let state = null;
   let repos = [];
+  let reposAsked = false;
 
   function t(key, ...args) {
     return api.t(key, ...args);
@@ -142,7 +143,22 @@
   // --- the plugin's page in Settings ---------------------------------------
 
   function renderForm(config) {
+    // Step 1: the name typed there prefills the owner; the token's own
+    // account (whoAmI) has the final say, and a mismatch is said so.
+    fill("username", config.username || "");
     byId("who").textContent = state.login ? t("state.account", state.login) : t("state.disconnected");
+    const wanted = String(config.username || "").trim();
+    const mismatch = state.login && wanted && wanted.toLowerCase() !== String(state.login).toLowerCase();
+    const note = byId("login-note");
+    note.hidden = !mismatch;
+    note.textContent = mismatch ? t("setup.username.mismatch", state.login) : "";
+
+    // The repository list needs the token; ask for it once we know the
+    // connection stands, instead of on every render.
+    if (state.login && !reposAsked) {
+      reposAsked = true;
+      api.postMessage({ type: "repos" });
+    }
 
     const select = byId("repos");
     const current = select.value;
@@ -159,7 +175,9 @@
     }
     select.value = current || (config.owner && config.repo ? config.owner + "/" + config.repo : "");
 
-    fill("owner", config.owner || "");
+    // Step 3: the owner is prefilled from step 1's name, then from the
+    // account the token turned out to belong to.
+    fill("owner", config.owner || state.login || "");
     fill("repo", config.repo || "");
     fill("branch", config.branch || "main");
 
@@ -172,9 +190,11 @@
     byId("on-remote-delete").value = config.onRemoteDelete || "restore";
     byId("conflict-policy").value = config.conflictPolicy || "ask";
     fill("max-size", String(Math.round((config.maxFileSize || 0) / (1024 * 1024)) || 20));
-    // The rules are the one field a broadcast must never touch mid-typing:
-    // the text would jump back to the saved version under the cursor.
-    fill("rules", config.rules || "");
+    // Step 4: the rules are the one field a broadcast must never touch
+    // mid-typing - the text would jump back to the saved version under
+    // the cursor.
+    fill("rules", config.customRules || "");
+    byId("gitignore").checked = config.gitignore !== false;
     fill("commit-message", config.commitMessage || "");
 
     byId("settings-error").textContent = state.error || "";
@@ -198,6 +218,11 @@
     if (message.type === "state") {
       state = message.state;
       render();
+    } else if (message.type === "connected") {
+      // Step 2 answered: the owner field takes the account the token
+      // belongs to, unless the user has already typed one.
+      const owner = byId("owner");
+      if (owner && !owner.value.trim()) owner.value = message.login || "";
     } else if (message.type === "repos") {
       repos = message.repos || [];
       render();
@@ -235,7 +260,7 @@
     const token = byId("token").value.trim();
     if (!token) return;
     byId("settings-error").textContent = "";
-    api.postMessage({ type: "connect", token });
+    api.postMessage({ type: "connect", token, username: byId("username").value.trim() });
   });
 
   add("token", "keydown", (event) => {
@@ -283,7 +308,8 @@
       onRemoteDelete: byId("on-remote-delete").value,
       conflictPolicy: byId("conflict-policy").value,
       maxFileSizeMb: Number(byId("max-size").value),
-      rules: byId("rules").value,
+      customRules: byId("rules").value,
+      gitignore: byId("gitignore").checked,
       commitMessage: byId("commit-message").value,
     });
   });

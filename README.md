@@ -37,7 +37,7 @@ A few rules are deliberate:
 
 Nothing is filtered by file type — Markdown, images, PDFs, `.html`, `.json` all sync. Only two things decide:
 
-1. **Rules** in the plugin's settings, one per line, written like `.gitignore`: a path, a folder ending in `/`, the wildcards `*`/`?`/`[...]`, a leading `/` to pin a rule to the top of the folder, a leading `!` to put back something an earlier rule excluded. Nothing is excluded unless you say so — the rules box starts empty.
+1. **Rules**, written like `.gitignore`: a path, a folder ending in `/`, the wildcards `*`/`?`/`[...]`, a leading `/` to pin a rule to the top of the folder, a leading `!` to put back something an earlier rule excluded. The folder's own `.gitignore` is followed (a setting, on by default), and the settings page's **custom rules are saved into that same file** — a clearly-marked block at its end (`# ── github-sync custom rules (managed) ──` … `# ── end github-sync custom rules ──`), replaced whole on every save and left alone otherwise; if the folder has no `.gitignore`, saving creates one. Nothing is excluded unless you or the `.gitignore` say so.
 2. **A size limit**, 20 MB by default and adjustable; the plugin's own hard limit is 32 MB a file (the plugin bridge accepts at most a 32 MB response) and GitHub's is 100 MB. Files over the limit stay here, and the panel lists which ones.
 
 `.git`, `.textus` and `.trash` are never synced, whatever the rules say: the first would have the plugin reading its own commits, the second is the plugin's own data, and the third would let a trash's own copies travel back and forth.
@@ -49,8 +49,12 @@ Sync), so the token, the repository, the rules and the sync strategy are in one
 place, before the first sync and without one.
 
 1. Make a [fine-grained token](https://github.com/settings/tokens?type=beta) with **Contents: read and write** on the repository — or a classic token with `repo`.
-2. Open that page: Settings → Plugins → GitHub Sync, or the GitHub tab in the sidebar and its "Open Settings" button.
-3. Paste the token → pick or create a repository → pick a branch → save.
+2. Open that page: Settings → Plugins → GitHub Sync, or the GitHub tab in the sidebar and its "Open Settings" button. The page walks through four steps:
+   1. your GitHub username (it prefills the owner; the token's account has the final say),
+   2. paste the token and continue — the plugin confirms with GitHub whose account it belongs to,
+   3. pick one of the account's repositories from the list, or type a name to create one (with a private toggle) — then "Start syncing",
+   4. the exclusion rules: a checkbox to follow the folder's `.gitignore` (on by default) and a custom-rules box whose lines are saved into that `.gitignore` as a marked block at the end.
+3. Save.
 4. Back in the sidebar tab ("Open the sync tab"): if both sides have content, choose which one wins.
 
 The token lives in Textus's secret storage, on this computer only, and never reaches the repository; disconnecting can delete it. The repository and the last sync's hashes are remembered in the folder's `.textus/plugins/luckylew23.github-sync/`.

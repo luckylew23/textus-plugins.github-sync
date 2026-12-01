@@ -25,15 +25,26 @@ const PLUGIN_ID = "luckylew23.github-sync";
 const VIEW_ID = PLUGIN_ID + ".tab";
 const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
+// GitHub's REST API refuses every request without a User-Agent header
+// ("Request blocked"), so it goes on explicitly with every one.
+const VERSION = "0.4.0";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
 
 // Nothing is excluded by the code itself: what syncs is decided entirely
-// by the rules — the folder's .gitignore plus this computer's exclude box.
-// The trash folder still has to stay local, though: a trash that synced
-// would shuffle its own copies back and forth every time.
+// by the rules — the folder's .gitignore, which carries the settings page's
+// custom rules as a marked block at its end. The trash folder still has to
+// stay local, though: a trash that synced would shuffle its own copies back
+// and forth every time.
 const TRASH_DIR = ".trash/";
+
+// The custom rules typed on the settings page live in the folder's
+// .gitignore, not in this computer's memory: they travel with the folder
+// and a plain git client honours them too. The block is replaced whole on
+// every save, and everything above it is left alone.
+const GITIGNORE_BEGIN = "# ── github-sync custom rules (managed) ──";
+const GITIGNORE_END = "# ── end github-sync custom rules ──";
 
 // Obsidian stores its settings as JSON under .obsidian/. Only these are worth
 // syncing (appearance, hotkeys, bookmarks…); the rest of .obsidian/ is cache
@@ -50,10 +61,11 @@ const OBSIDIAN_SETTINGS = [
 ];
 
 // No rules come built in: what syncs is whatever the folder's .gitignore
-// and this box say. The box starts empty.
-const DEFAULT_EXCLUDE = "";
-
+// says — the settings page's custom rules are saved into it (see the
+// managed block above). The field below only mirrors what the block holds,
+// so the textarea can show it before the next save.
 const DEFAULTS = {
+  username: "", // the name typed in step 1; the token's account has the final say
   login: "", // the GitHub account the token belongs to, shown in Settings
   owner: "",
   repo: "",
@@ -63,9 +75,9 @@ const DEFAULTS = {
   conflictPolicy: "ask", // ask | local | remote | both
   maxFileSize: DEFAULT_MAX_FILE,
   maxSizeEnabled: true, // when off, only the hard blob limit applies
-  // The durable rules live in the folder's .gitignore; this box holds this
-  // computer's temporary additions on top of them.
-  exclude: DEFAULT_EXCLUDE,
+  // The durable rules live in the folder's .gitignore, as the managed
+  // block; this field mirrors them so the settings page can show them.
+  customRules: "",
   gitignore: true, // follow the folder's own .gitignore
   obsidian: false, // sync Obsidian's own settings (.obsidian/*.json)
   commitMessage: "",
@@ -175,6 +187,34 @@ function hardExcluded(rel) {
   return rel.startsWith(TRASH_DIR);
 }
 
+// The managed block in .gitignore: takes the file's current text and the
+// custom rules from the settings page, and returns the new text — the old
+// block (if any) replaced whole at the end, everything above it untouched.
+// Pure, so the tests can hold the exact contract: rules with no file make
+// one, empty rules remove the block instead of leaving an empty husk, and
+// a block whose end marker is missing (a hand edit) is still replaced.
+function updateGitignoreBlock(existing, rules) {
+  const lines = String(existing || "").split(/\r?\n/);
+  const begin = lines.indexOf(GITIGNORE_BEGIN);
+  let head;
+  if (begin !== -1) {
+    const end = lines.indexOf(GITIGNORE_END, begin);
+    head = lines.slice(0, begin).concat(end === -1 ? [] : lines.slice(end + 1));
+  } else {
+    head = lines;
+  }
+  while (head.length && head[head.length - 1].trim() === "") head.pop();
+  // A rule the user pasted that is itself a marker would split the block
+  // on the next save; the markers are for this plugin alone.
+  const body = String(rules || "")
+    .split(/\r?\n/)
+    .filter((line) => line !== GITIGNORE_BEGIN && line !== GITIGNORE_END)
+    .join("\n")
+    .trim();
+  if (!body) return head.length ? head.join("\n") + "\n" : "";
+  return (head.length ? head.join("\n") + "\n" : "") + GITIGNORE_BEGIN + "\n" + body + "\n" + GITIGNORE_END + "\n";
+}
+
 // Obsidian's own settings live as JSON files under .obsidian/. Only these
 // are worth syncing; the rest of .obsidian/ (cache, per-machine plugin
 // data) is noise that differs between computers. When obsidian sync is off
@@ -206,14 +246,16 @@ async function readGitignore(root) {
   return new TextDecoder().decode(bytes);
 }
 
-// The rules that apply on this machine: the folder's .gitignore (when the
-// setting says so) then this computer's own exclude box on top. The
-// .gitignore is read fresh each sync so a change made between syncs is
-// picked up without a restart.
+// The rules that apply on this machine. With the checkbox on (the
+// default), the scope comes from the folder's .gitignore alone — which
+// carries the custom rules as the managed block. With it off, only the
+// custom rules apply: the folder's own ignore file is not followed, but
+// what was typed on the settings page still is. The .gitignore is read
+// fresh each sync so a change made between syncs is picked up without a
+// restart.
 async function effectiveRules(config, root) {
-  const parts = [config.exclude || ""];
-  if (config.gitignore) parts.unshift(await readGitignore(root));
-  return parseRules(parts.join("\n"));
+  if (config.gitignore) return parseRules(await readGitignore(root));
+  return parseRules(config.customRules || "");
 }
 
 // The byte ceiling for a single file: when the size toggle is on the
@@ -255,7 +297,9 @@ function apiKind(status, body) {
   const message = String((body && body.message) || "");
   if (status === 401) return "auth";
   if (status === 403 && /rate limit/i.test(message)) return "rateLimit";
-  if (status === 403 || status === 404) return message.includes("not found") ? "notFound" : "auth";
+  // GitHub writes "Not Found"; a case-sensitive test would call a missing
+  // repository an auth failure and send the user token-hunting.
+  if (status === 403 || status === 404) return /not found/i.test(message) ? "notFound" : "auth";
   if (status === 409) return "conflict";
   if (status === 422) return "nonFastForward";
   if (status >= 500) return "server";
@@ -286,6 +330,7 @@ class GitHub {
       Authorization: "Bearer " + this.token,
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
+      "User-Agent": PLUGIN_ID + "/" + VERSION,
       ...extra,
     };
   }
@@ -697,13 +742,17 @@ class GitHubSync {
     const saved = await this.ctx.storage.project.get("config");
     if (saved) {
       this.config = { ...DEFAULTS, ...saved };
-      // 0.3 stored the rule list under "rules"; 0.4 calls it "exclude" and
-      // adds gitignore/obsidian/maxSizeEnabled. A saved "rules" is carried
-      // over so an upgrade keeps the user's list.
-      if (saved.rules !== undefined && saved.exclude === undefined) {
-        this.config.exclude = saved.rules;
-        delete this.config.rules;
+      // 0.3 stored the rule list under "rules"; 0.3.1 renamed it "exclude";
+      // 0.4 keeps the rules in the folder's .gitignore instead and mirrors
+      // them in "customRules". An upgrade carries the user's list over so
+      // the next save writes it into the .gitignore's managed block.
+      if (saved.rules !== undefined && saved.customRules === undefined) {
+        this.config.customRules = saved.rules;
+      } else if (saved.exclude !== undefined && saved.customRules === undefined) {
+        this.config.customRules = saved.exclude;
       }
+      delete this.config.rules;
+      delete this.config.exclude;
     }
     const base = await this.ctx.storage.project.get("base");
     if (base) this.base = { commit: base.commit || null, files: base.files || {} };
@@ -795,7 +844,7 @@ class GitHubSync {
         await textus.layout.showSidebarTab(VIEW_ID);
         return;
       case "connect":
-        await this.connect(String(message.token || "").trim());
+        await this.connect(String(message.token || "").trim(), String(message.username || "").trim());
         return;
       case "repos":
         this.post({ type: "repos", repos: await this.listRepos() });
@@ -839,15 +888,19 @@ class GitHubSync {
           conflictPolicy: ["ask", "local", "remote", "both"].includes(message.conflictPolicy) ? message.conflictPolicy : "ask",
           maxFileSize: Math.min(MAX_BLOB, Math.round((Number(message.maxFileSizeMb) || 32) * 1024 * 1024)),
           maxSizeEnabled: message.maxSizeEnabled !== false,
-          exclude: String(message.exclude || ""),
+          // The custom rules are saved into the folder's .gitignore (the
+          // managed block); the saved copy here mirrors them for the form.
+          customRules: String(message.customRules || ""),
           gitignore: message.gitignore !== false,
           obsidian: Boolean(message.obsidian),
           commitMessage: String(message.commitMessage || "").trim(),
         };
         delete this.config.rules;
+        delete this.config.exclude;
         await this.persist();
+        await this.syncCustomRules();
         this.restartTimer();
-        this.broadcast();
+        await this.refresh();
         return;
       case "disconnect":
         this.config.owner = "";
@@ -880,8 +933,11 @@ class GitHubSync {
     return new GitHub(token, this.config);
   }
 
-  async connect(token) {
+  async connect(token, username) {
     if (!token) throw new ApiError(401, "auth", "no token");
+    // Step 1's name is a prefill, not an authority: whoAmI below decides
+    // whose account the token really is, and the panel is told.
+    this.config.username = username;
     await this.ctx.secrets.set("token", token);
     const api = await this.client();
     const user = await api.whoAmI();
@@ -889,7 +945,17 @@ class GitHubSync {
     this.state.login = user.login;
     this.config.login = user.login;
     await this.persist();
-    this.post({ type: "repos", repos: await this.listRepos() });
+    this.post({ type: "connected", login: user.login });
+    // A token that may push but not list (an unusual but legal
+    // fine-grained permission set) still connects: the owner and the name
+    // can be typed by hand, so a listing failure is logged, not fatal.
+    let repos = [];
+    try {
+      repos = await this.listRepos();
+    } catch (error) {
+      this.ctx.log.warn("GitHub Sync: could not list repositories: " + String(error && error.message));
+    }
+    this.post({ type: "repos", repos });
     if (this.state.configured) await this.firstConnection();
     else this.broadcast();
   }
@@ -898,6 +964,31 @@ class GitHubSync {
     const api = await this.client();
     const repos = await api.listRepos();
     return (repos || []).map((repo) => ({ fullName: repo.full_name, private: repo.private }));
+  }
+
+  // The custom rules belong to the folder, not to this computer's memory:
+  // they are written into its .gitignore as the managed block, replaced
+  // whole on every save. Called when the settings are saved, and on every
+  // refresh so a config carried over from an older version lands in the
+  // file too. A failure to write is logged, not fatal — the sync still
+  // runs with the rules it can read.
+  async syncCustomRules() {
+    const root = await textus.files.root();
+    if (!root) return;
+    const path = root.replace(/[/\\]$/, "") + "/.gitignore";
+    let existing = "";
+    try {
+      existing = new TextDecoder().decode(await textus.files.read(path));
+    } catch {
+      // Missing is the ordinary case: the write below creates the file.
+    }
+    const updated = updateGitignoreBlock(existing, this.config.customRules);
+    if (updated === existing) return;
+    try {
+      await textus.files.write(path, new TextEncoder().encode(updated));
+    } catch (error) {
+      this.ctx.log.warn("GitHub Sync: could not write the rules into .gitignore: " + String(error && error.message));
+    }
   }
 
   async firstConnection() {
@@ -1160,6 +1251,10 @@ class GitHubSync {
   }
 
   async refresh() {
+    // Rules carried over from an older config, or changed while the folder
+    // was closed, reach the .gitignore here rather than waiting for the
+    // next settings save.
+    await this.syncCustomRules();
     const root = await textus.files.root();
     this.state.configured = Boolean(root) && Boolean(this.config.owner && this.config.repo);
     if (!this.state.configured) {
@@ -1268,4 +1363,5 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports.isObsidianSetting = isObsidianSetting;
   module.exports.trashPath = trashPath;
   module.exports.blobSha = blobSha;
+  module.exports.updateGitignoreBlock = updateGitignoreBlock;
 }
