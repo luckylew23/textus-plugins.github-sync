@@ -156,7 +156,7 @@
     // The repository list needs the token; ask for it whenever the list is
     // empty and the last ask is not this second — a reply that was lost or
     // a list that failed to load must not leave the dropdown empty forever.
-    if (state.login && repos.length === 0 && Date.now() - reposAsked > 10000) {
+    if (state.hasToken && repos.length === 0 && Date.now() - reposAsked > 10000) {
       reposAsked = Date.now();
       api.postMessage({ type: "repos" });
     }

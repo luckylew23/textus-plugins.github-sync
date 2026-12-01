@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.9";
+const VERSION = "0.4.10";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -753,6 +753,9 @@ class GitHubSync {
     this.state = {
       configured: false,
       connected: false,
+      // Whether a token is stored: the panel only asks for the repository
+      // list once there is one — asking before would only raise an error.
+      hasToken: false,
       busy: false,
       error: null,
       message: null,
@@ -825,6 +828,7 @@ class GitHubSync {
     // Remembered so the Settings page can name the account without asking
     // GitHub again; the token itself stays in the secrets store.
     this.state.login = this.config.login || null;
+    this.state.hasToken = Boolean(await this.ctx.secrets.get("token"));
   }
 
   async persist() {
@@ -908,9 +912,20 @@ class GitHubSync {
       case "connect":
         await this.connect(String(message.token || "").trim(), String(message.username || "").trim());
         return;
-      case "repos":
+      case "repos": {
+        // A token from an older version carried no login with it; ask
+        // GitHub whose it is, once, so the page can name the account.
+        if (!this.state.login) {
+          const api = await this.client();
+          const user = await api.whoAmI();
+          this.state.login = user.login;
+          this.config.login = user.login;
+          await this.persist();
+          this.post({ type: "connected", login: user.login });
+        }
         this.post({ type: "repos", repos: await this.listRepos() });
         return;
+      }
       case "createRepo": {
         const api = await this.client();
         const created = await api.createRepo(String(message.name || "").trim(), Boolean(message.private));
@@ -1004,6 +1019,7 @@ class GitHubSync {
     // whose account the token really is, and the panel is told.
     this.config.username = username;
     await this.ctx.secrets.set("token", token);
+    this.state.hasToken = true;
     const api = await this.client();
     const user = await api.whoAmI();
     this.state.connected = true;
