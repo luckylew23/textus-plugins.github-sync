@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.12";
+const VERSION = "0.4.13";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -47,12 +47,6 @@ function hardExcluded(rel) {
     /(^|\/)\.textus\//.test(rel)
   );
 }
-// The custom rules typed on the settings page live in the folder's
-// .gitignore, not in this computer's memory: they travel with the folder
-// and a plain git client honours them too. The block is replaced whole on
-// every save, and everything above it is left alone.
-const GITIGNORE_BEGIN = "# ── github-sync custom rules (managed) ──";
-const GITIGNORE_END = "# ── end github-sync custom rules ──";
 
 // The trash is this plugin's own folder: the copies of the versions a sync
 // discards. It never travels, and it is in the exclusion list from the
@@ -99,8 +93,9 @@ const DEFAULTS = {
   conflictPolicy: "ask", // ask | local | remote | both
   maxFileSize: DEFAULT_MAX_FILE,
   maxSizeEnabled: true, // when off, only the hard blob limit applies
-  // The durable rules live in the folder's .gitignore, as the managed
-  // block; this field mirrors them so the settings page can show them.
+  // The rules typed on the settings page, kept with the project's plugin
+  // data (it travels with the folder); the .gitignore is read, never
+  // written, because Textus keeps dot-named files closed to plugins.
   customRules: DEFAULT_CUSTOM_RULES,
   gitignore: true, // follow the folder's own .gitignore
   obsidian: false, // sync Obsidian's own settings (.obsidian/*.json)
@@ -209,34 +204,6 @@ function parseRules(text) {
   return rules;
 }
 
-// The managed block in .gitignore: takes the file's current text and the
-// custom rules from the settings page, and returns the new text — the old
-// block (if any) replaced whole at the end, everything above it untouched.
-// Pure, so the tests can hold the exact contract: rules with no file make
-// one, empty rules remove the block instead of leaving an empty husk, and
-// a block whose end marker is missing (a hand edit) is still replaced.
-function updateGitignoreBlock(existing, rules) {
-  const lines = String(existing || "").split(/\r?\n/);
-  const begin = lines.indexOf(GITIGNORE_BEGIN);
-  let head;
-  if (begin !== -1) {
-    const end = lines.indexOf(GITIGNORE_END, begin);
-    head = lines.slice(0, begin).concat(end === -1 ? [] : lines.slice(end + 1));
-  } else {
-    head = lines;
-  }
-  while (head.length && head[head.length - 1].trim() === "") head.pop();
-  // A rule the user pasted that is itself a marker would split the block
-  // on the next save; the markers are for this plugin alone.
-  const body = String(rules || "")
-    .split(/\r?\n/)
-    .filter((line) => line !== GITIGNORE_BEGIN && line !== GITIGNORE_END)
-    .join("\n")
-    .trim();
-  if (!body) return head.length ? head.join("\n") + "\n" : "";
-  return (head.length ? head.join("\n") + "\n" : "") + GITIGNORE_BEGIN + "\n" + body + "\n" + GITIGNORE_END + "\n";
-}
-
 // Obsidian's own settings live as JSON files under .obsidian/. Only these
 // are worth syncing; the rest of .obsidian/ (cache, per-machine plugin
 // data) is noise that differs between computers. When obsidian sync is off
@@ -269,15 +236,18 @@ async function readGitignore(root) {
 }
 
 // The rules that apply on this machine. With the checkbox on (the
-// default), the scope comes from the folder's .gitignore alone — which
-// carries the custom rules as the managed block. With it off, only the
-// custom rules apply: the folder's own ignore file is not followed, but
-// what was typed on the settings page still is. The .gitignore is read
-// fresh each sync so a change made between syncs is picked up without a
-// restart.
+// default), the folder's .gitignore is followed and the custom rules are
+// added on top of it. With it off, only the custom rules apply. The
+// .gitignore is read fresh each sync so a change made between syncs is
+// picked up without a restart — and it is only ever read: Textus keeps
+// dot-named files closed to plugins, so nothing here writes it.
+function effectiveRulesNow(config, gitignoreText) {
+  const fromFile = config.gitignore ? parseRules(gitignoreText) : [];
+  return fromFile.concat(parseRules(config.customRules || ""));
+}
+
 async function effectiveRules(config, root) {
-  if (config.gitignore) return parseRules(await readGitignore(root));
-  return parseRules(config.customRules || "");
+  return effectiveRulesNow(config, config.gitignore ? await readGitignore(root) : "");
 }
 
 // The byte ceiling for a single file: when the size toggle is on the
@@ -939,9 +909,6 @@ class GitHubSync {
         this.config.branch = String(message.branch || "main").trim() || "main";
         this.state.configured = true;
         await this.persist();
-        // The exclusion list is in the folder's .gitignore before the first
-        // sync, so the very first sync already knows what to leave out.
-        await this.syncCustomRules();
         this.broadcast();
         await this.firstConnection();
         return;
@@ -979,7 +946,6 @@ class GitHubSync {
         delete this.config.rules;
         delete this.config.exclude;
         await this.persist();
-        await this.syncCustomRules();
         this.restartTimer();
         await this.refresh();
         return;
@@ -1049,31 +1015,6 @@ class GitHubSync {
     return (repos || [])
       .map((repo) => ({ fullName: repo.full_name, private: repo.private }))
       .sort((a, b) => a.fullName.localeCompare(b.fullName, undefined, { sensitivity: "base" }));
-  }
-
-  // The custom rules belong to the folder, not to this computer's memory:
-  // they are written into its .gitignore as the managed block, replaced
-  // whole on every save. Called when the settings are saved, and on every
-  // refresh so a config carried over from an older version lands in the
-  // file too. A failure to write is logged, not fatal — the sync still
-  // runs with the rules it can read.
-  async syncCustomRules() {
-    const root = await textus.files.root();
-    if (!root) return;
-    const path = root.replace(/[/\\]$/, "") + "/.gitignore";
-    let existing = "";
-    try {
-      existing = new TextDecoder().decode(await textus.files.read(path));
-    } catch {
-      // Missing is the ordinary case: the write below creates the file.
-    }
-    const updated = updateGitignoreBlock(existing, withTrashRule(this.config.customRules));
-    if (updated === existing) return;
-    try {
-      await textus.files.write(path, new TextEncoder().encode(updated));
-    } catch (error) {
-      this.ctx.log.warn("GitHub Sync: could not write the rules into .gitignore: " + String(error && error.message));
-    }
   }
 
   async firstConnection() {
@@ -1347,10 +1288,6 @@ class GitHubSync {
   }
 
   async refresh() {
-    // Rules carried over from an older config, or changed while the folder
-    // was closed, reach the .gitignore here rather than waiting for the
-    // next settings save.
-    await this.syncCustomRules();
     const root = await textus.files.root();
     this.state.configured = Boolean(root) && Boolean(this.config.owner && this.config.repo);
     if (!this.state.configured) {
@@ -1461,7 +1398,7 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports.isObsidianSetting = isObsidianSetting;
   module.exports.trashPath = trashPath;
   module.exports.blobSha = blobSha;
-  module.exports.updateGitignoreBlock = updateGitignoreBlock;
   module.exports.withTrashRule = withTrashRule;
   module.exports.DEFAULT_CUSTOM_RULES = DEFAULT_CUSTOM_RULES;
+  module.exports.effectiveRulesNow = effectiveRulesNow;
 }
