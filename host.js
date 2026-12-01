@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.15";
+const VERSION = "0.4.16";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -64,19 +64,6 @@ function withTrashRule(text) {
   return lines.join("\n") + "\n";
 }
 
-// Obsidian stores its settings as JSON under .obsidian/. Only these are worth
-// syncing (appearance, hotkeys, bookmarks…); the rest of .obsidian/ is cache
-// and plugin data that differs per machine. The list matches cloud-sync and
-// obsidian-git, so a vault synced by any of them looks the same.
-const OBSIDIAN_SETTINGS = [
-  "app.json",
-  "appearance.json",
-  "hotkeys.json",
-  "bookmarks.json",
-  "graph.json",
-  "core-plugins.json",
-  "types.json",
-];
 
 // No rules come built in: what syncs is whatever the folder's .gitignore
 // says — the settings page's custom rules are saved into it (see the
@@ -98,7 +85,6 @@ const DEFAULTS = {
   // written, because Textus keeps dot-named files closed to plugins.
   customRules: DEFAULT_CUSTOM_RULES,
   gitignore: true, // follow the folder's own .gitignore
-  obsidian: false, // sync Obsidian's own settings (.obsidian/*.json)
   commitMessage: "",
   // The last sync's file list under the buttons — opt-in: a narrow sidebar
   // is not the place for a list nobody asked to see.
@@ -207,14 +193,6 @@ function parseRules(text) {
   return rules;
 }
 
-// Obsidian's own settings live as JSON files under .obsidian/. Only these
-// are worth syncing; the rest of .obsidian/ (cache, per-machine plugin
-// data) is noise that differs between computers. When obsidian sync is off
-// the whole directory is skipped; when it is on only these files pass.
-function isObsidianSetting(rel) {
-  if (!rel.startsWith(".obsidian/")) return false;
-  return OBSIDIAN_SETTINGS.includes(rel.slice(".obsidian/".length));
-}
 
 // A .gitignore in the folder is the durable rule list — the one a copied
 // vault already carries. Missing is fine (no rules); present but unreadable
@@ -481,10 +459,10 @@ class GitHub {
 // against size and modification time, so a folder of a few thousand files
 // re-hashes only what changed since the last sync.
 
-// scanLocal walks the folder and returns one hash per file. The obsidian
-// flag opens .obsidian/ for the seven settings files; without it the whole
-// directory is treated as excluded, the way every dot-directory is.
-async function scanLocal(root, rules, maxBytes, signal, cache, obsidian) {
+// scanLocal walks the folder and returns one hash per file. Textus never
+// lists a dot-directory's contents to a plugin, so .obsidian/ (and every
+// other dot-directory) simply is not there to scan.
+async function scanLocal(root, rules, maxBytes, signal, cache) {
   const files = new Map();
   const tooLarge = [];
   const excludedPaths = [];
@@ -499,16 +477,6 @@ async function scanLocal(root, rules, maxBytes, signal, cache, obsidian) {
     for (const entry of await textus.files.list(dir)) {
       const rel = entry.rel;
       if (hardExcluded(rel)) continue;
-      // .obsidian/ is a dot-directory, so it is excluded by the default
-      // rules; when the setting is on, the seven settings files inside it
-      // are let through and the rest is skipped.
-      if (!obsidian && rel.startsWith(".obsidian/")) {
-        if (entry.isDir) continue;
-        if (!isObsidianSetting(rel)) {
-          skip(rel);
-          continue;
-        }
-      }
       if (entry.isDir) {
         if (isExcluded(rel, true, rules)) {
           skip(rel);
@@ -948,7 +916,6 @@ class GitHubSync {
           // managed block); the saved copy here mirrors them for the form.
           customRules: withTrashRule(message.customRules),
           gitignore: message.gitignore !== false,
-          obsidian: Boolean(message.obsidian),
           commitMessage: String(message.commitMessage || "").trim(),
           showLastFiles: message.showLastFiles === true,
         };
@@ -1036,14 +1003,10 @@ class GitHubSync {
     // whatever the rules exclude never travel, so they are not files —
     // counting them made a repository look three times bigger than it is.
     for (const rel of [...remote.keys()]) {
-      if (
-        hardExcluded(rel) ||
-        isExcluded(rel, false, rules) ||
-        (rel.startsWith(".obsidian/") && !isObsidianSetting(rel))
-      )
+      if (hardExcluded(rel) || isExcluded(rel, false, rules) || rel.startsWith(".obsidian/"))
         remote.delete(rel);
     }
-    const { files } = await scanLocal(root, rules, maxFileBytes(this.config), new AbortController().signal, null, this.config.obsidian);
+    const { files } = await scanLocal(root, rules, maxFileBytes(this.config), new AbortController().signal, null);
     const shared = [...files.keys()].filter((rel) => remote.has(rel));
     const differs = shared.filter((rel) => remote.get(rel).sha !== files.get(rel).sha);
     if (Object.keys(this.base.files).length === 0 && (differs.length > 0 || (shared.length > 0 && files.size !== remote.size))) {
@@ -1113,14 +1076,9 @@ class GitHubSync {
         remote.delete(rel);
         continue;
       }
-      // .obsidian/ holds per-machine state; only the seven settings files
-      // are synced when the setting is on, and the rest is dropped from
-      // the remote side too.
-      if (rel.startsWith(".obsidian/") && !isObsidianSetting(rel)) {
-        remote.delete(rel);
-        continue;
-      }
-      if (rel.startsWith(".obsidian/") && !this.config.obsidian) {
+      // .obsidian/ is per-machine state, and Textus keeps dot-directories
+      // closed to plugins anyway: never download it, never delete it.
+      if (rel.startsWith(".obsidian/")) {
         remote.delete(rel);
         continue;
       }
@@ -1130,7 +1088,7 @@ class GitHubSync {
       }
     }
 
-    const { files: local, tooLarge, excluded, excludedPaths } = await scanLocal(root, rules, maxBytes, signal, this.cache, this.config.obsidian);
+    const { files: local, tooLarge, excluded, excludedPaths } = await scanLocal(root, rules, maxBytes, signal, this.cache);
 
     let result = plan({
       local,
@@ -1168,7 +1126,11 @@ class GitHubSync {
         updated: cap(sent.filter((push) => this.base.files[push.remote] !== undefined).map((push) => push.remote)),
         downloaded: cap(result.pulls.filter((pull) => !pull.local.startsWith(TRASH_DIR)).map((pull) => pull.local)),
         deleted: cap(result.pushes.filter((push) => !push.local).map((push) => push.remote)),
-        skipped: cap([...excludedPaths, ...tooLarge.map((file) => file.rel)]),
+        skipped: cap([
+          ...excludedPaths,
+          ...tooLarge.map((file) => file.rel),
+          ...remoteTooLarge.map((file) => file.rel),
+        ]),
       },
     };
     this.state.message = this.state.conflicts.length
@@ -1288,7 +1250,7 @@ class GitHubSync {
       const root = await textus.files.root();
       if (!root) return;
       const rules = await effectiveRules(this.config, root);
-      const { files: local } = await scanLocal(root, rules, maxFileBytes(this.config), new AbortController().signal, this.cache, this.config.obsidian);
+      const { files: local } = await scanLocal(root, rules, maxFileBytes(this.config), new AbortController().signal, this.cache);
       const result = plan({
         local,
         remote,
@@ -1363,7 +1325,7 @@ class GitHubSync {
       resolved.pushes.push({ local: null, remote: conflict.path });
     }
     const rules = await effectiveRules(this.config, root);
-    const { files: local } = await scanLocal(root, rules, maxFileBytes(this.config), new AbortController().signal, this.cache, this.config.obsidian);
+    const { files: local } = await scanLocal(root, rules, maxFileBytes(this.config), new AbortController().signal, this.cache);
     await this.apply(api, root, local, resolved, new AbortController().signal);
     this.state.conflicts = this.state.conflicts.filter((item) => item.path !== conflict.path);
     this.broadcast();
@@ -1418,7 +1380,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports.parseRules = parseRules;
   module.exports.isExcluded = isExcluded;
   module.exports.hardExcluded = hardExcluded;
-  module.exports.isObsidianSetting = isObsidianSetting;
   module.exports.trashPath = trashPath;
   module.exports.blobSha = blobSha;
   module.exports.withTrashRule = withTrashRule;

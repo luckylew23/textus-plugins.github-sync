@@ -2,7 +2,7 @@
   "id": "luckylew23.github-sync",
   "name": "%name%",
   "publisher": "luckylew23",
-  "version": "0.4.15",
+  "version": "0.4.16",
   "engines": {
     "textus": ">=1.4.3"
   },
@@ -194,8 +194,6 @@
       "error.noFolder": "Open a folder first: sync keeps one folder.",
       "error.repoMissing": "Fill in the owner and the repository name.",
       "error.error": "Sync failed.",
-      "settings.obsidian": "Sync Obsidian's settings files",
-      "settings.obsidian.hint": "Off (default), the whole .obsidian/ directory never syncs — its cache and plugin data differ per machine. On, only the seven settings files (app.json, appearance.json, hotkeys.json, bookmarks.json, graph.json, core-plugins.json, types.json) sync; the rest of .obsidian/ stays local.",
       "error.timeout": "GitHub did not answer within 30 seconds — the network to api.github.com is down or very slow.",
       "setup.repos.refresh": "Refresh the list",
       "last.title": "Last sync",
@@ -330,8 +328,6 @@
       "error.noFolder": "请先打开一个文件夹：同步只维护一个文件夹。",
       "error.repoMissing": "请填写用户名和仓库名。",
       "error.error": "同步失败。",
-      "settings.obsidian": "同步 Obsidian 的设置文件",
-      "settings.obsidian.hint": "关闭（默认）时，整个 .obsidian/ 目录永不同步——它的缓存和插件数据每台机器都不一样。打开后，只有七个设置文件（app.json、appearance.json、hotkeys.json、bookmarks.json、graph.json、core-plugins.json、types.json）参与同步，.obsidian/ 的其余内容仍然留在本机。",
       "error.timeout": "GitHub 30 秒内没有应答——到 api.github.com 的网络不通或很慢。",
       "setup.repos.refresh": "刷新列表",
       "last.title": "上次同步",

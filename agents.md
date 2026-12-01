@@ -82,7 +82,7 @@ Textus 插件：把 Textus 里打开的文件夹和 GitHub 上一个普通仓库
    - 规则排除对**远端一侧同样生效**：远端 map 里被规则命中的条目直接剔除，永不下发也不删
 3. **大小上限**：默认 32 MB 可调可关；关掉后仍有 32 MB 硬顶（Textus 插件桥单响应上限）。超限文件留在本机并在面板列出
 
-`.obsidian/`：开关关闭（默认）整个目录不同步；打开后只同步 7 个白名单文件（`app.json`、`appearance.json`、`hotkeys.json`、`bookmarks.json`、`graph.json`、`core-plugins.json`、`types.json`）——缓存和插件数据每台机器不同。
+`.obsidian/`：永远不参与同步（平台读不到，插件也不碰远端的那堆文件）。
 
 ## 发布流程
 
@@ -100,6 +100,7 @@ Textus 插件：把 Textus 里打开的文件夹和 GitHub 上一个普通仓库
 - **`textus.net.fetch` 返回的不是浏览器 Response**：`headers` 是 `Record<string, string>`，**没有 `.get()`**。用 `.get()` 会让每次状态检查炸掉（0.4.3 修复）。读之前看 `textus.d.ts`，别凭浏览器经验写
 - **GitHub API 强制 `User-Agent`**，缺了直接 403 "Request blocked"。每个请求显式带（0.4.0）
 - `ctx.secrets`、`ctx.storage.project`、`acquireTextusApi()` 都以 d.ts 为准
+- **`textus.files.list` 不返回点开头目录的内容**：插件永远看不到 `.obsidian/`、`.git/`、`.textus/` 里的东西（读不到就写不了，写也会被拒）。所以"同步 Obsidian 设置文件"这个功能在 Textus 里本质不可用——早期版本留了这开关，导致远端 `.obsidian` 白名单文件被反复"下载"（本地写不进，永远收敛不了），0.4.16 整个删掉，远端 `.obsidian/` 一律忽略不碰
 - **`textus.files.write` 拒绝一切点开头的路径**（`plugin_fs_write: Files and folders whose names start with "." aren't open to plugins`）。`.gitignore` 只能读不能写——最初"规则写进 .gitignore 托管块"的设计在真机直接失败（日志里有警告、规则不生效）。现在自定义规则存在 `ctx.storage.project` 的 config 里（在文件夹 `.textus/` 下，跟着项目走），`.gitignore` 只读、开关打开时叠加生效（0.4.13）
 
 ### 静默失败是最大的敌人
