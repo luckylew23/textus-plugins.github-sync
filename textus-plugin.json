@@ -2,7 +2,7 @@
   "id": "luckylew23.github-sync",
   "name": "%name%",
   "publisher": "luckylew23",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "engines": {
     "textus": ">=1.4.3"
   },
@@ -60,7 +60,7 @@
         "id": "luckylew23.github-sync.tab",
         "title": "%tab.title%",
         "type": "webview",
-        "icon": "icon.svg"
+        "icon": "tab.svg"
       }
     ],
     "statusItems": [

@@ -23,6 +23,8 @@ Textus 插件：把 Textus 里打开的文件夹和 GitHub 上一个普通仓库
 | `panel.html/js/css` | 一份文档两个页面：侧栏标签（状态/按钮）与设置页（四步配置）。`host.js` 给设置页注入 `<body data-place="settings">`，面板按 `data-place` 分支渲染 |
 | `test/` | `node --test`：50 个单测 + `e2e.test.js`（真实 GitHub API，需 `GITHUB_E2E_TOKEN`，无 token 自动跳过） |
 
+图标按官方惯例分两个文件：**`tab.svg` 给侧栏标签**（`contributes.sidebarTabs[].icon`，指南说"用文字颜色画的 SVG"，所以 `stroke="currentColor"`），**`icon.svg` 给市场列表**（顶层 `icon`）。两个都用 24×24、`stroke-width` 1.7~2、圆头圆角。
+
 关键约束（package 规则的全部来源：plugin guide `https://textus.md/developers/` + LISTING.md）：
 
 - `ctx.secrets.get/set` 存 token（永不进仓库、不进配置文件）
