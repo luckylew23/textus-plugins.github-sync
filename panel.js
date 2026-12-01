@@ -110,7 +110,48 @@
       byId("progress-bar").style.width = total ? Math.round((done / total) * 100) + "%" : "0%";
     }
 
+    renderLastFiles();
     renderConflicts();
+  }
+
+  // What the last sync moved, by name: "25 pushed" reads better with the
+  // list under it. Long lists are cut, with the count of what is not shown.
+  function renderLastFiles() {
+    const box = byId("last-files");
+    const groups = byId("last-groups");
+    const files = state.last && state.last.files;
+    const entries = files
+      ? [
+          ["last.uploaded", files.uploaded],
+          ["last.downloaded", files.downloaded],
+          ["last.deleted", files.deleted],
+          ["last.trashed", files.trashed],
+        ].filter(([, paths]) => Array.isArray(paths) && paths.length)
+      : [];
+    box.hidden = entries.length === 0;
+    if (!entries.length) return;
+    groups.textContent = "";
+    for (const [key, paths] of entries) {
+      const title = document.createElement("h4");
+      title.textContent = t(key, paths.length);
+      groups.append(title);
+      const ul = document.createElement("ul");
+      ul.className = "files";
+      for (const path of paths.slice(0, 100)) {
+        const li = document.createElement("li");
+        const code = document.createElement("code");
+        code.textContent = path;
+        li.append(code);
+        ul.append(li);
+      }
+      groups.append(ul);
+      if (paths.length > 100) {
+        const more = document.createElement("p");
+        more.className = "hint";
+        more.textContent = t("last.more", paths.length - 100);
+        groups.append(more);
+      }
+    }
   }
 
   function renderConflicts() {

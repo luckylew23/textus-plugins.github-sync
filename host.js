@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.13";
+const VERSION = "0.4.14";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -1141,12 +1141,22 @@ class GitHubSync {
     this.state.tooLarge = [...tooLarge, ...remoteTooLarge].sort((a, b) => b.size - a.size).slice(0, 50);
     this.state.excluded = excluded;
     this.state.conflicts = result.conflicts.map((conflict) => ({ path: conflict.path, kind: conflict.kind }));
+    // What this sync moved, file by file — the panel lists it under the
+    // buttons, so "25 pushed" can be read as names. Capped: a first sync of
+    // a large folder would otherwise put thousands of paths in the state.
+    const cap = (paths) => [...new Set(paths)].sort().slice(0, 200);
     this.state.last = {
       at: Date.now(),
       pulled,
       pushed,
       conflicts: this.state.conflicts.length,
       skipped: this.state.tooLarge.length,
+      files: {
+        uploaded: cap(result.pushes.filter((push) => push.local).map((push) => push.remote)),
+        downloaded: cap(result.pulls.filter((pull) => !pull.local.startsWith(TRASH_DIR)).map((pull) => pull.local)),
+        deleted: cap(result.pushes.filter((push) => !push.local).map((push) => push.remote)),
+        trashed: cap(result.trash.map((keep) => keep.path)),
+      },
     };
     this.state.message = this.state.conflicts.length
       ? this.t("sync.conflicts", this.state.conflicts.length)
