@@ -27,10 +27,11 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.3";
+const VERSION = "0.4.4";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
+const REQUEST_TIMEOUT_MS = 30 * 1000;
 
 // What syncs is decided by the rules — the folder's .gitignore, which
 // carries the settings page's custom rules as a marked block at its end.
@@ -349,6 +350,26 @@ class GitHub {
     };
   }
 
+  // One HTTPS round trip, with a ceiling on how long it may take: a
+  // request that never answers would leave the sync busy forever, and
+  // every later tap on "sync" would be swallowed without a word.
+  async send(url, init) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new Error("timeout")), REQUEST_TIMEOUT_MS);
+    const outer = init.signal;
+    const relay = () => controller.abort(outer.reason);
+    if (outer) {
+      if (outer.aborted) controller.abort(outer.reason);
+      else outer.addEventListener("abort", relay, { once: true });
+    }
+    try {
+      return await textus.net.fetch(url, { ...init, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+      if (outer) outer.removeEventListener("abort", relay);
+    }
+  }
+
   note(response) {
     // GitHub reports the hour's budget on every answer; showing it saves
     // the user from wondering why a sync suddenly says "rate limit".
@@ -358,12 +379,15 @@ class GitHub {
   }
 
   async request(method, path, body, signal, left = 2) {
-    const response = await textus.net.fetch(API + path, {
-      method,
-      headers: this.headers(body ? { "Content-Type": "application/json" } : {}),
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-    });
+    const response = await this.send(
+      API + path,
+      {
+        method,
+        headers: this.headers(body ? { "Content-Type": "application/json" } : {}),
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal,
+      },
+    );
     this.note(response);
     const text = await response.text();
     if (response.ok) return parseJson(text);
@@ -392,7 +416,7 @@ class GitHub {
   }
 
   async branchHead(branch, signal) {
-    const response = await textus.net.fetch(API + this.repoPath + "/branches/" + encodeURIComponent(branch), {
+    const response = await this.send(API + this.repoPath + "/branches/" + encodeURIComponent(branch), {
       headers: this.headers(),
       signal,
     });
@@ -687,7 +711,9 @@ function applyPolicy(result, policy, now) {
 
 function formatError(error, t) {
   if (error instanceof ApiError) return t("error." + error.kind);
-  if (/abort/i.test(String(error && error.message))) return t("error.cancelled");
+  const message = String((error && error.message) || error);
+  if (/timeout/i.test(message)) return t("error.timeout");
+  if (/abort/i.test(message)) return t("error.cancelled");
   return t("error.network");
 }
 

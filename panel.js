@@ -15,7 +15,7 @@
 
   let state = null;
   let repos = [];
-  let reposAsked = false;
+  let reposAsked = 0;
 
   function t(key, ...args) {
     return api.t(key, ...args);
@@ -153,10 +153,11 @@
     note.hidden = !mismatch;
     note.textContent = mismatch ? t("setup.username.mismatch", state.login) : "";
 
-    // The repository list needs the token; ask for it once we know the
-    // connection stands, instead of on every render.
-    if (state.login && !reposAsked) {
-      reposAsked = true;
+    // The repository list needs the token; ask for it whenever the list is
+    // empty and the last ask is not this second — a reply that was lost or
+    // a list that failed to load must not leave the dropdown empty forever.
+    if (state.login && repos.length === 0 && Date.now() - reposAsked > 10000) {
+      reposAsked = Date.now();
       api.postMessage({ type: "repos" });
     }
 
@@ -215,27 +216,35 @@
   // --- messages ------------------------------------------------------------
 
   api.onDidReceiveMessage((message) => {
-    if (!message || typeof message !== "object") return;
-    if (message.type === "state") {
-      state = message.state;
-      render();
-    } else if (message.type === "connected") {
-      // Step 2 answered: the owner field takes the account the token
-      // belongs to, unless the user has already typed one.
-      const owner = byId("owner");
-      if (owner && !owner.value.trim()) owner.value = message.login || "";
-    } else if (message.type === "repos") {
-      repos = message.repos || [];
-      render();
-    } else if (message.type === "created") {
-      byId("new-repo").value = "";
-      byId("create-box").hidden = true;
-      byId("owner").value = String(message.fullName || "").split("/")[0] || "";
-      byId("repo").value = String(message.fullName || "").split("/")[1] || "";
-      api.postMessage({ type: "repos" });
-    } else if (message.type === "progress" && byId("progress")) {
-      state = { ...state, progress: message.progress, busy: true };
-      renderMain();
+    try {
+      if (!message || typeof message !== "object") return;
+      if (message.type === "state") {
+        state = message.state;
+        render();
+      } else if (message.type === "connected") {
+        // Step 2 answered: the owner field takes the account the token
+        // belongs to, unless the user has already typed one.
+        const owner = byId("owner");
+        if (owner && !owner.value.trim()) owner.value = message.login || "";
+      } else if (message.type === "repos") {
+        repos = message.repos || [];
+        render();
+      } else if (message.type === "created") {
+        byId("new-repo").value = "";
+        byId("create-box").hidden = true;
+        byId("owner").value = String(message.fullName || "").split("/")[0] || "";
+        byId("repo").value = String(message.fullName || "").split("/")[1] || "";
+        reposAsked = 0;
+        api.postMessage({ type: "repos" });
+      } else if (message.type === "progress" && byId("progress")) {
+        state = { ...state, progress: message.progress, busy: true };
+        renderMain();
+      }
+    } catch (error) {
+      // A render that throws must not die silently: whatever broke, the
+      // user has to see it somewhere.
+      const where = byId("settings-error") || byId("main-error");
+      if (where) where.textContent = String((error && error.stack) || error);
     }
   });
 
