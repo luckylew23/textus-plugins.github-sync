@@ -2,7 +2,7 @@
   "id": "luckylew23.github-sync",
   "name": "%name%",
   "publisher": "luckylew23",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "engines": {
     "textus": ">=1.4.3"
   },
@@ -113,7 +113,7 @@
       "setup.step2": "2 · Personal access token",
       "setup.token": "Personal access token",
       "setup.token.placeholder": "ghp_… or github_pat_…",
-      "setup.token.hint": "A fine-grained token with Contents read and write on the repository is enough. It stays on this computer.",
+      "setup.token.hint": "How to get one: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Repository access: only the repository you sync. Permissions: Contents — Read and write. Copy it now (shown once); it stays on this computer.",
       "setup.connect": "Continue",
       "setup.repo": "Repository",
       "setup.owner.placeholder": "owner",
@@ -238,7 +238,7 @@
       "setup.step2": "2 · 个人访问令牌",
       "setup.token": "个人访问令牌",
       "setup.token.placeholder": "ghp_… 或 github_pat_…",
-      "setup.token.hint": "细粒度令牌给出该仓库的 Contents 读写权限就够用。令牌只保存在这台电脑上。",
+      "setup.token.hint": "获取方法：GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token。仓库访问选 Only select repositories（勾要同步的仓库），权限勾 Contents：Read and write。生成后立即复制（只显示一次），令牌只保存在这台电脑上。",
       "setup.connect": "继续",
       "setup.repo": "仓库",
       "setup.owner.placeholder": "用户名",

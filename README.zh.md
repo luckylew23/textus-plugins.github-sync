@@ -46,7 +46,10 @@ Textus 插件里没有 git，所以这个插件直接走 GitHub 的 [Git Databas
 
 所有设置都在插件的设置页里（设置 → 插件 → GitHub 同步）：令牌、仓库、规则、同步策略都在同一页，第一次同步之前就能填，不用先同步一次。
 
-1. 建一个[细粒度令牌](https://github.com/settings/tokens?type=beta)，给目标仓库 **Contents: read and write** 就够；用经典令牌则勾 `repo`。
+1. **建一个令牌。** 插件用 GitHub 个人访问令牌登录，不碰你的密码。
+   - **细粒度令牌（推荐）**——[github.com/settings/tokens?type=beta](https://github.com/settings/tokens?type=beta)：*Generate new token* → **Repository access** 选 *Only select repositories* → 勾上要同步的那个仓库（如果用多个仓库就选 *All repositories*）→ **Permissions → Contents: Read and write**。其余权限都不需要。过期时间按你的习惯设置，到期后回来粘贴新令牌即可。
+   - **或者经典令牌**——[github.com/settings/tokens](https://github.com/settings/tokens)：*Generate new token (classic)* → 勾 `repo` 权限 → 生成。
+   - 生成后**立即复制**（`github_pat_…` 或 `ghp_…`）——GitHub 只显示一次。插件把它存在 Textus 的 secret 存储里，只在这台电脑上。
 2. 打开设置页：设置 → 插件 → GitHub 同步；或侧栏的 GitHub 标签页里点「打开设置」。页面按四步走：
    1. 填你的 GitHub 用户名（用来预填属主；最终以令牌所属账号为准），
    2. 粘贴令牌并继续——插件会向 GitHub 确认令牌属于哪个账号，

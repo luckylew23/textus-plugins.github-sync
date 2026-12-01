@@ -48,7 +48,10 @@ Everything is on the plugin's own page in Settings (Settings → Plugins → Git
 Sync), so the token, the repository, the rules and the sync strategy are in one
 place, before the first sync and without one.
 
-1. Make a [fine-grained token](https://github.com/settings/tokens?type=beta) with **Contents: read and write** on the repository — or a classic token with `repo`.
+1. **Make a token.** The plugin signs in with a GitHub personal access token; it never asks for your password.
+   - **Fine-grained token (recommended)** — [github.com/settings/tokens?type=beta](https://github.com/settings/tokens?type=beta): *Generate new token* → **Repository access**: *Only select repositories* → the repository you will sync (or *All repositories*, if you plan to use several) → **Permissions → Contents: Read and write**. Nothing else is needed. Set an expiry you are comfortable with; renewing means pasting a new token.
+   - **Or a classic token** — [github.com/settings/tokens](https://github.com/settings/tokens): *Generate new token (classic)* → tick the `repo` scope → generate.
+   - Copy the token (`github_pat_…` or `ghp_…`) right away — GitHub shows it once. The plugin keeps it in Textus's secret storage, on this computer only.
 2. Open that page: Settings → Plugins → GitHub Sync, or the GitHub tab in the sidebar and its "Open Settings" button. The page walks through four steps:
    1. your GitHub username (it prefills the owner; the token's account has the final say),
    2. paste the token and continue — the plugin confirms with GitHub whose account it belongs to,
