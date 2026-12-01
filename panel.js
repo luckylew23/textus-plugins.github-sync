@@ -200,6 +200,9 @@
     fill("commit-message", config.commitMessage || "");
 
     byId("settings-error").textContent = state.error || "";
+    // The build this window is actually running — a folder that was not
+    // reloaded keeps running the old one, and this is how that shows.
+    if (byId("plugin-version")) byId("plugin-version").textContent = "GitHub Sync " + (state.version || "?");
 
     const skipped = byId("skipped");
     const large = state.tooLarge || [];
@@ -323,6 +326,12 @@
       obsidian: byId("obsidian").checked,
       commitMessage: byId("commit-message").value,
     });
+  });
+
+  add("repos-refresh", "click", () => {
+    reposAsked = 0;
+    byId("settings-error").textContent = "";
+    api.postMessage({ type: "repos" });
   });
 
   add("disconnect", "click", () => {

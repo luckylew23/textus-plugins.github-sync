@@ -80,7 +80,10 @@
 
       <h3 data-i18n="setup.step3"></h3>
       <label for="repos" data-i18n="setup.repo.pick"></label>
-      <select id="repos"></select>
+      <div class="row">
+        <select id="repos"></select>
+        <button id="repos-refresh" data-i18n="setup.repos.refresh"></button>
+      </div>
       <div class="row">
         <input id="owner" data-i18n-placeholder="setup.owner.placeholder" />
         <input id="repo" data-i18n-placeholder="setup.repo.placeholder" />
@@ -175,6 +178,7 @@
 
       <p id="skipped" class="hint" hidden></p>
       <p id="settings-error" class="error"></p>
+      <p id="plugin-version" class="hint"></p>
 
       <div class="row">
         <button id="save-settings" class="primary" data-i18n="action.saveSettings"></button>
