@@ -46,15 +46,18 @@ test("comments, blank lines and glob pieces are understood", () => {
   assert.equal(excluded("a1.md", "a[!0-9].md"), false);
 });
 
-// Only the plugin's own trash stays out by machinery; everything else is
-// decided by the rules alone.
+// .trash, .git and .textus never sync, whatever the rules say — the loser
+// of a conflict or a deletion keeps its copy there, so a rule must not be
+// able to pull a trash back into the sync.
 const skipped = (path, text) => hardExcluded(path) || isExcluded(path, false, rules(text));
 
-test("no rules come built in: what syncs is what the rules say", () => {
-  assert.equal(skipped(".git/config", ""), false);
-  assert.equal(skipped(".git/config", ".git/"), true);
-  assert.equal(skipped(".textus/plugins/x/y.json", ""), false);
-  assert.equal(skipped(".textus/plugins/x/y.json", ".textus/"), true);
+test(".trash, .git and .textus are never synced, whatever the rules say", () => {
+  assert.equal(skipped(".trash/20261126-1934/a.md", ""), true);
+  assert.equal(skipped(".trash/20261126-1934/a.md", "!.trash/\n!.trash/**"), true);
+  assert.equal(skipped(".git/config", ""), true);
+  assert.equal(skipped(".git/config", "!.git/\n!.git/config"), true);
+  assert.equal(skipped(".textus/plugins/x/y.json", ""), true);
+  assert.equal(skipped(".textus/plugins/x/y.json", "!.textus/"), true);
   assert.equal(skipped("notes/a.md", ""), false);
 });
 

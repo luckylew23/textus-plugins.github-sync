@@ -195,6 +195,7 @@
     // the cursor.
     fill("rules", config.customRules || "");
     byId("gitignore").checked = config.gitignore !== false;
+    byId("obsidian").checked = config.obsidian === true;
     fill("commit-message", config.commitMessage || "");
 
     byId("settings-error").textContent = state.error || "";
@@ -310,6 +311,7 @@
       maxFileSizeMb: Number(byId("max-size").value),
       customRules: byId("rules").value,
       gitignore: byId("gitignore").checked,
+      obsidian: byId("obsidian").checked,
       commitMessage: byId("commit-message").value,
     });
   });

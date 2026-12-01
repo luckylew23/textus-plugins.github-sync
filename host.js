@@ -27,18 +27,25 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.0";
+const VERSION = "0.4.1";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
 
-// Nothing is excluded by the code itself: what syncs is decided entirely
-// by the rules — the folder's .gitignore, which carries the settings page's
-// custom rules as a marked block at its end. The trash folder still has to
-// stay local, though: a trash that synced would shuffle its own copies back
-// and forth every time.
+// What syncs is decided by the rules — the folder's .gitignore, which
+// carries the settings page's custom rules as a marked block at its end.
+// Three places never sync, whatever the rules say: .git is a repository of
+// its own (writing into it would corrupt it), .textus holds this plugin's
+// own state, and .trash is where a discarded version is kept (a trash that
+// synced would shuffle its own copies back and forth every time).
 const TRASH_DIR = ".trash/";
-
+function hardExcluded(rel) {
+  return (
+    rel.startsWith(TRASH_DIR) ||
+    /(^|\/)\.git\//.test(rel) ||
+    /(^|\/)\.textus\//.test(rel)
+  );
+}
 // The custom rules typed on the settings page live in the folder's
 // .gitignore, not in this computer's memory: they travel with the folder
 // and a plain git client honours them too. The block is replaced whole on
@@ -181,10 +188,6 @@ function parseRules(text) {
     rules.push({ negate, dirOnly, regex });
   }
   return rules;
-}
-
-function hardExcluded(rel) {
-  return rel.startsWith(TRASH_DIR);
 }
 
 // The managed block in .gitignore: takes the file's current text and the
