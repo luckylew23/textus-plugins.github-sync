@@ -40,7 +40,28 @@ function run() {
 
   const textus = {
     l10n: { t: (key, ...args) => [key, ...args].join("|") },
-    net: { fetch: (...args) => fetch(...args) },
+    // net.fetch answers Textus's shape, not the browser's: headers is a
+    // plain record, and the body comes from text()/json()/bytes().
+    net: {
+      fetch: async (...args) => {
+        const response = await fetch(...args);
+        const headers = {};
+        response.headers.forEach((value, key) => {
+          headers[key] = value;
+        });
+        return {
+          status: response.status,
+          ok: response.ok,
+          headers,
+          text: () => response.text(),
+          json: async () => {
+            const text = await response.text();
+            return text ? JSON.parse(text) : null;
+          },
+          bytes: async () => new Uint8Array(await response.arrayBuffer()),
+        };
+      },
+    },
     commands: { register: () => ({ dispose() {} }) },
     views: {
       registerWebview: () => ({ dispose() {} }),

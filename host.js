@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.2";
+const VERSION = "0.4.3";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -317,6 +317,17 @@ function parseJson(text) {
   }
 }
 
+// A response header by name, whatever its case: net.fetch hands the headers
+// over as a plain record (`Record<string, string>`), not the browser's
+// Headers object, so there is no `.get()`.
+function header(response, name) {
+  const wanted = name.toLowerCase();
+  for (const key of Object.keys(response.headers || {})) {
+    if (key.toLowerCase() === wanted) return response.headers[key];
+  }
+  return null;
+}
+
 class GitHub {
   constructor(token, config) {
     this.token = token;
@@ -341,8 +352,8 @@ class GitHub {
   note(response) {
     // GitHub reports the hour's budget on every answer; showing it saves
     // the user from wondering why a sync suddenly says "rate limit".
-    const left = response.headers.get("x-ratelimit-remaining");
-    const reset = response.headers.get("x-ratelimit-reset");
+    const left = header(response, "x-ratelimit-remaining");
+    const reset = header(response, "x-ratelimit-reset");
     if (left !== null) this.quota = { left: Number(left), reset: reset === null ? null : Number(reset) * 1000 };
   }
 
@@ -358,7 +369,7 @@ class GitHub {
     if (response.ok) return parseJson(text);
     const data = parseJson(text);
     const kind = apiKind(response.status, data);
-    const wait = Number(response.headers.get("retry-after"));
+    const wait = Number(header(response, "retry-after"));
     // A server hiccup or GitHub's secondary limit is worth waiting out once;
     // a used-up hourly budget is not.
     if (left > 0 && (kind === "server" || response.status === 429 || (response.status === 403 && wait > 0))) {
