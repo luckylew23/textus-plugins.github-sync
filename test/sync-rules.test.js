@@ -179,23 +179,29 @@ test("policy remote takes GitHub's version", () => {
   assert.equal(result.pulls[0].sha, C);
 });
 
-test("policy both keeps GitHub's version in the .trash folder", () => {
+test("policy both keeps GitHub's version in the repository's .trash", () => {
   const result = applyPolicy(run({ local: { "notes/a.md": B }, remote: { "notes/a.md": C }, base: { "notes/a.md": A } }), "both", NOW);
-  assert.deepEqual(result.pulls, [{ remote: "notes/a.md", local: ".trash/20261126-040506/notes/a.md", sha: C }]);
+  // GitHub's version loses the path, so it keeps on its own side: the
+  // blob is already there, one tree entry, no download.
+  assert.deepEqual(result.trash, [{ path: ".trash/20261126-040506/notes/a.md", sha: C }]);
   assert.deepEqual(result.pushes, [{ local: "notes/a.md", remote: "notes/a.md" }]);
+  assert.equal(result.pulls.length, 0);
+  assert.equal(result.trashLocal.length, 0);
 });
 
 test("policy both with a deletion on one side keeps the survivor only", () => {
-  // Deleted here, changed on GitHub: the GitHub copy is kept in .trash and
-  // the deletion still reaches the branch.
+  // Deleted here, changed on GitHub: the GitHub copy is kept in the
+  // repository's .trash and the deletion still reaches the branch.
   const deleted = applyPolicy(run({ remote: { "a.md": B }, base: { "a.md": A } }), "both", NOW);
-  assert.deepEqual(deleted.pulls.map((pull) => pull.local), [".trash/20261126-040506/a.md"]);
+  assert.deepEqual(deleted.trash, [{ path: ".trash/20261126-040506/a.md", sha: B }]);
   assert.deepEqual(deleted.pushes, [{ local: null, remote: "a.md" }]);
+  assert.equal(deleted.pulls.length, 0);
 
   // Changed here, deleted on GitHub: there is no second copy to keep.
   const gone = applyPolicy(run({ local: { "a.md": B }, base: { "a.md": A } }), "both", NOW);
   assert.deepEqual(gone.pushes, [{ local: "a.md", remote: "a.md" }]);
   assert.equal(gone.pulls.length, 0);
+  assert.equal(gone.trash.length, 0);
 });
 
 test("a version that loses a conflict goes to the trash, not into the void", () => {

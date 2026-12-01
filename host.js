@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.1";
+const VERSION = "0.4.2";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -655,10 +655,11 @@ function applyPolicy(result, policy, now) {
         else result.pulls.push({ remote: rel, local: rel, sha: conflict.remoteSha });
       }
     } else if (conflict.remoteSha) {
-      // "both": the GitHub version lands in the folder's .trash and this
-      // machine's version keeps the path. For deletedHereChangedThere the
-      // deletion still reaches GitHub, with the remote copy kept in .trash.
-      result.pulls.push({ remote: rel, local: trashPath(rel, at), sha: conflict.remoteSha });
+      // "both": the GitHub version loses the path, so it keeps in the
+      // repository's own .trash — the blob is already there, one tree entry,
+      // no download — and this machine's version keeps the path. For
+      // deletedHereChangedThere the deletion still reaches GitHub.
+      result.trash.push({ path: trashPath(rel, at), sha: conflict.remoteSha });
       result.pushes.push({ local: conflict.kind === "deletedHereChangedThere" ? null : rel, remote: rel });
     } else {
       // GitHub deleted the file and this machine changed it: nothing is left
@@ -1294,10 +1295,12 @@ class GitHubSync {
         resolved.localDeletes.push({ local: conflict.path });
       }
     } else if (choice === "both" && entry) {
-      // Both stay: the GitHub version lands in the folder's .trash, so a file
-      // this machine no longer has is simply that copy, and the deletion of
-      // the path itself still reaches GitHub.
-      resolved.pulls.push({ remote: conflict.path, local: trashPath(conflict.path, at), sha: entry.sha });
+      // Both stay: the GitHub version loses the path and keeps in the
+      // repository's own .trash (its blob is already there — one tree entry,
+      // no download), while this machine's version keeps the path. A file
+      // this machine no longer has simply keeps on GitHub as a trash copy,
+      // and the deletion of the path itself still reaches the branch.
+      resolved.trash.push({ path: trashPath(conflict.path, at), sha: entry.sha });
       const bytes = await textus.files.read(root + "/" + conflict.path).catch(() => null);
       if (bytes) resolved.pushes.push({ local: conflict.path, remote: conflict.path });
       else resolved.pushes.push({ local: null, remote: conflict.path });

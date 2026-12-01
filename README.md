@@ -30,7 +30,7 @@ A few rules are deliberate:
 - **Deletions only travel outward from this folder.** The plugin never empties the folder; a file deleted on GitHub comes back, unless the deletion was yours. Mirroring it the other way round is exactly how one sync once wiped a whole workspace.
 - **Nothing disappears on the way.** A version a sync replaces or removes is first copied to `.trash/<time>/<path>`: this folder's `.trash` for the copy it drops here, the repository's `.trash` for the copy it drops there, both in the same commit. `.trash` itself never syncs, so a trash of a trash cannot happen; drag a file out of it to put it back.
 - **A conflict is never guessed.** A file both sides changed waits for you (the panel asks per file); settings can also fix the answer to "keep mine", "take GitHub's" or "keep both".
-- **Keep both** keeps GitHub's version in this folder's `.trash` and sends mine up, so neither side loses a byte. Whichever side a conflict answer leaves behind ends up in that side's `.trash`; the answer decides who wins, never who survives.
+- **Keep both** keeps GitHub's version in the repository's `.trash` (its blob is already there — one tree entry, no download) and sends mine up, so neither side loses a byte. Whichever side a conflict answer leaves behind ends up in that side's `.trash`; the answer decides who wins, never who survives.
 - **First connection**: when both the folder and the repository have content, the plugin asks which side wins (or "send only" / "receive only") before anything is overwritten; the side that loses keeps its copies in its `.trash`.
 
 ## What is in scope
