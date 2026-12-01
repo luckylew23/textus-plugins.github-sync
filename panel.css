@@ -133,19 +133,19 @@ button.primary {
   margin: 0;
 }
 
+/* The repository name and the quota both belong to the header, but in a
+   narrow sidebar side by side they ran into each other: one line each. */
 header {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
+  display: block;
+  margin-bottom: var(--space-2);
 }
 
 header h2 {
   margin-bottom: 0;
-  flex: 1 1 auto;
 }
 
 header .hint {
-  flex: 0 0 auto;
+  display: block;
 }
 
 #progress {

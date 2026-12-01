@@ -119,13 +119,15 @@
   function renderLastFiles() {
     const box = byId("last-files");
     const groups = byId("last-groups");
-    const files = state.last && state.last.files;
+    const on = Boolean(state.config && state.config.showLastFiles);
+    const files = on && state.last ? state.last.files : null;
     const entries = files
       ? [
           ["last.uploaded", files.uploaded],
+          ["last.updated", files.updated],
           ["last.downloaded", files.downloaded],
           ["last.deleted", files.deleted],
-          ["last.trashed", files.trashed],
+          ["last.skipped", files.skipped],
         ].filter(([, paths]) => Array.isArray(paths) && paths.length)
       : [];
     box.hidden = entries.length === 0;
@@ -238,6 +240,7 @@
     fill("rules", config.customRules || "");
     byId("gitignore").checked = config.gitignore !== false;
     byId("obsidian").checked = config.obsidian === true;
+    byId("show-last-files").checked = config.showLastFiles === true;
     fill("commit-message", config.commitMessage || "");
 
     byId("settings-error").textContent = state.error || "";
@@ -365,6 +368,7 @@
       customRules: byId("rules").value,
       gitignore: byId("gitignore").checked,
       obsidian: byId("obsidian").checked,
+      showLastFiles: byId("show-last-files").checked,
       commitMessage: byId("commit-message").value,
     });
   });

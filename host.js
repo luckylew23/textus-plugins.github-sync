@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.14";
+const VERSION = "0.4.15";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -100,6 +100,9 @@ const DEFAULTS = {
   gitignore: true, // follow the folder's own .gitignore
   obsidian: false, // sync Obsidian's own settings (.obsidian/*.json)
   commitMessage: "",
+  // The last sync's file list under the buttons — opt-in: a narrow sidebar
+  // is not the place for a list nobody asked to see.
+  showLastFiles: false,
   autoPush: true,
   autoPull: true,
   pullMinutes: 5,
@@ -484,7 +487,12 @@ class GitHub {
 async function scanLocal(root, rules, maxBytes, signal, cache, obsidian) {
   const files = new Map();
   const tooLarge = [];
+  const excludedPaths = [];
   let excluded = 0;
+  const skip = (rel) => {
+    excluded += 1;
+    if (excludedPaths.length < 200) excludedPaths.push(rel);
+  };
 
   const walk = async (dir) => {
     if (signal.aborted) throw new ApiError(0, "cancelled", "aborted");
@@ -497,20 +505,20 @@ async function scanLocal(root, rules, maxBytes, signal, cache, obsidian) {
       if (!obsidian && rel.startsWith(".obsidian/")) {
         if (entry.isDir) continue;
         if (!isObsidianSetting(rel)) {
-          excluded += 1;
+          skip(rel);
           continue;
         }
       }
       if (entry.isDir) {
         if (isExcluded(rel, true, rules)) {
-          excluded += 1;
+          skip(rel);
           continue;
         }
         await walk(entry.path);
         continue;
       }
       if (isExcluded(rel, false, rules)) {
-        excluded += 1;
+        skip(rel);
         continue;
       }
       if (entry.size > maxBytes) {
@@ -530,7 +538,7 @@ async function scanLocal(root, rules, maxBytes, signal, cache, obsidian) {
   };
 
   await walk(root);
-  return { files, tooLarge, excluded };
+  return { files, tooLarge, excluded, excludedPaths };
 }
 
 // --- the plan ------------------------------------------------------------
@@ -942,6 +950,7 @@ class GitHubSync {
           gitignore: message.gitignore !== false,
           obsidian: Boolean(message.obsidian),
           commitMessage: String(message.commitMessage || "").trim(),
+          showLastFiles: message.showLastFiles === true,
         };
         delete this.config.rules;
         delete this.config.exclude;
@@ -1121,7 +1130,7 @@ class GitHubSync {
       }
     }
 
-    const { files: local, tooLarge, excluded } = await scanLocal(root, rules, maxBytes, signal, this.cache, this.config.obsidian);
+    const { files: local, tooLarge, excluded, excludedPaths } = await scanLocal(root, rules, maxBytes, signal, this.cache, this.config.obsidian);
 
     let result = plan({
       local,
@@ -1145,6 +1154,7 @@ class GitHubSync {
     // buttons, so "25 pushed" can be read as names. Capped: a first sync of
     // a large folder would otherwise put thousands of paths in the state.
     const cap = (paths) => [...new Set(paths)].sort().slice(0, 200);
+    const sent = result.pushes.filter((push) => push.local);
     this.state.last = {
       at: Date.now(),
       pulled,
@@ -1152,10 +1162,13 @@ class GitHubSync {
       conflicts: this.state.conflicts.length,
       skipped: this.state.tooLarge.length,
       files: {
-        uploaded: cap(result.pushes.filter((push) => push.local).map((push) => push.remote)),
+        // New here means the last sync never saw the path; anything else
+        // that travels was there and changed.
+        uploaded: cap(sent.filter((push) => this.base.files[push.remote] === undefined).map((push) => push.remote)),
+        updated: cap(sent.filter((push) => this.base.files[push.remote] !== undefined).map((push) => push.remote)),
         downloaded: cap(result.pulls.filter((pull) => !pull.local.startsWith(TRASH_DIR)).map((pull) => pull.local)),
         deleted: cap(result.pushes.filter((push) => !push.local).map((push) => push.remote)),
-        trashed: cap(result.trash.map((keep) => keep.path)),
+        skipped: cap([...excludedPaths, ...tooLarge.map((file) => file.rel)]),
       },
     };
     this.state.message = this.state.conflicts.length

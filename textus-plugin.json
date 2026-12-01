@@ -2,7 +2,7 @@
   "id": "luckylew23.github-sync",
   "name": "%name%",
   "publisher": "luckylew23",
-  "version": "0.4.14",
+  "version": "0.4.15",
   "engines": {
     "textus": ">=1.4.3"
   },
@@ -203,7 +203,11 @@
       "last.downloaded": "Downloaded to this folder ({0})",
       "last.deleted": "Deleted on GitHub ({0})",
       "last.trashed": "Kept in the repository's .trash ({0})",
-      "last.more": "…and {0} more"
+      "last.more": "…and {0} more",
+      "settings.showLastFiles": "List the files the last sync moved",
+      "settings.showLastFiles.hint": "Off, the sidebar shows only the counts. On, it lists what was uploaded, updated, downloaded and skipped, by path.",
+      "last.updated": "Updated on GitHub ({0})",
+      "last.skipped": "Skipped ({0})"
     },
     "zh": {
       "name": "GitHub 同步",
@@ -335,7 +339,11 @@
       "last.downloaded": "下载到本机（{0}）",
       "last.deleted": "在 GitHub 上删除（{0}）",
       "last.trashed": "保留在仓库 .trash 里（{0}）",
-      "last.more": "……还有 {0} 个"
+      "last.more": "……还有 {0} 个",
+      "settings.showLastFiles": "显示同步结果清单",
+      "settings.showLastFiles.hint": "关闭时侧栏只显示数量。打开后会按路径列出：上传、更新、下载、跳过。",
+      "last.updated": "在 GitHub 上更新（{0}）",
+      "last.skipped": "跳过（{0}）"
     }
   }
 }
