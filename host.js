@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.11";
+const VERSION = "0.4.12";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -1045,7 +1045,10 @@ class GitHubSync {
   async listRepos() {
     const api = await this.client();
     const repos = await api.listRepos();
-    return (repos || []).map((repo) => ({ fullName: repo.full_name, private: repo.private }));
+    // By name, whatever order GitHub answered in: a list people scan.
+    return (repos || [])
+      .map((repo) => ({ fullName: repo.full_name, private: repo.private }))
+      .sort((a, b) => a.fullName.localeCompare(b.fullName, undefined, { sensitivity: "base" }));
   }
 
   // The custom rules belong to the folder, not to this computer's memory:
