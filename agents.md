@@ -77,8 +77,8 @@ Textus 插件：把 Textus 里打开的文件夹和 GitHub 上一个普通仓库
 
 1. **硬排除（代码里，规则改不掉）**：`.trash/`、`.git/`、`.textus/`。理由分别是回收站自己、仓库本体、插件自己的状态
 2. **规则引擎**（gitignore 子集：路径、`dir/`、`*`/`?`/`[...]`、行首 `/` 锚定、`!` 反选、`#` 注释）：
-   - `gitignore: true`（默认）→ 文件夹自己的 `.gitignore`
-   - 设置页自定义规则 → 写进 `.gitignore` 末尾的托管块（`# ── github-sync custom rules (managed) ──` … `# ── end ──`），每次整块替换，不动其余内容；`.trash/` 恒在块内第一行（`withTrashRule`），绑仓库时就写入（`setup` 里先 `syncCustomRules()` 再首连）
+   - `gitignore: true`（默认）→ 先读文件夹自己的 `.gitignore`（**只读**，见上面的平台限制），再叠加自定义规则
+   - 自定义规则存在插件 config 里（`.textus/plugins/<id>/kv/config.json`），`.trash/` 恒在规则第一行（`withTrashRule`）
    - 规则排除对**远端一侧同样生效**：远端 map 里被规则命中的条目直接剔除，永不下发也不删
 3. **大小上限**：默认 32 MB 可调可关；关掉后仍有 32 MB 硬顶（Textus 插件桥单响应上限）。超限文件留在本机并在面板列出
 
@@ -100,6 +100,7 @@ Textus 插件：把 Textus 里打开的文件夹和 GitHub 上一个普通仓库
 - **`textus.net.fetch` 返回的不是浏览器 Response**：`headers` 是 `Record<string, string>`，**没有 `.get()`**。用 `.get()` 会让每次状态检查炸掉（0.4.3 修复）。读之前看 `textus.d.ts`，别凭浏览器经验写
 - **GitHub API 强制 `User-Agent`**，缺了直接 403 "Request blocked"。每个请求显式带（0.4.0）
 - `ctx.secrets`、`ctx.storage.project`、`acquireTextusApi()` 都以 d.ts 为准
+- **`textus.files.write` 拒绝一切点开头的路径**（`plugin_fs_write: Files and folders whose names start with "." aren't open to plugins`）。`.gitignore` 只能读不能写——最初"规则写进 .gitignore 托管块"的设计在真机直接失败（日志里有警告、规则不生效）。现在自定义规则存在 `ctx.storage.project` 的 config 里（在文件夹 `.textus/` 下，跟着项目走），`.gitignore` 只读、开关打开时叠加生效（0.4.13）
 
 ### 静默失败是最大的敌人
 
