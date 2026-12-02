@@ -2,7 +2,7 @@
   "id": "luckylew23.github-sync",
   "name": "%name%",
   "publisher": "luckylew23",
-  "version": "0.4.20",
+  "version": "0.4.21",
   "engines": {
     "textus": ">=1.4.3"
   },
@@ -207,7 +207,8 @@
       "last.updated": "Updated on GitHub ({0})",
       "last.skipped": "Skipped ({0})",
       "settings.keepHistory": "Keep history for (days)",
-      "settings.keepHistory.hint": "The repository's .trash keeps a discarded version an hour through the first day, then one a day, at most 200 per file; anything older than this many days is dropped on the next sync. 0 keeps them forever."
+      "settings.keepHistory.hint": "The repository's .trash keeps a discarded version an hour through the first day, then one a day, at most 200 per file; anything older than this many days is dropped on the next sync. 0 keeps them forever.",
+      "sync.pendingDeletions": "{0} deletions still waiting for GitHub"
     },
     "zh": {
       "name": "GitHub 同步",
@@ -343,7 +344,8 @@
       "last.updated": "在 GitHub 上更新（{0}）",
       "last.skipped": "跳过（{0}）",
       "settings.keepHistory": "历史保留（天）",
-      "settings.keepHistory.hint": "仓库 .trash 里的旧版本：一天内每小时留一个，之后每天留一个，每个文件最多 200 个；超过这个天数的会在下次同步时清掉。填 0 表示永久保留。"
+      "settings.keepHistory.hint": "仓库 .trash 里的旧版本：一天内每小时留一个，之后每天留一个，每个文件最多 200 个；超过这个天数的会在下次同步时清掉。填 0 表示永久保留。",
+      "sync.pendingDeletions": "{0} 个删除等待同步到 GitHub"
     }
   }
 }

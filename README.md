@@ -27,6 +27,7 @@ To know what changed without downloading anything, the plugin computes each file
 
 A few rules are deliberate:
 
+- **A deletion is remembered.** A file gone from the folder is marked at once and stays marked until GitHub no longer has it, so a rebuilt base or a failed commit cannot bring it back — the mark is kept with the project and retried on the next sync.
 - **Deletions only travel outward from this folder.** The plugin never empties the folder; a file deleted on GitHub comes back, unless the deletion was yours. Mirroring it the other way round is exactly how one sync once wiped a whole workspace.
 - **Nothing disappears on the way.** A version a sync replaces or removes is first copied to `.trash/<time>/<path>`: this folder's `.trash` for the copy it drops here, the repository's `.trash` for the copy it drops there, both in the same commit. `.trash` itself never syncs, so a trash of a trash cannot happen; drag a file out of it to put it back. The copies do not pile up forever: a setting keeps them 90 days by default (0 for always), an hour's worth through the first day, a day's after it, at most 200 a file — what is older goes in the next sync's commit.
 - **A conflict is never guessed.** A file both sides changed waits for you (the panel asks per file); settings can also fix the answer to "keep mine", "take GitHub's" or "keep both".

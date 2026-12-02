@@ -94,6 +94,11 @@
       ? t("sync.last", when(state.last.at), state.last.pushed, state.last.pulled)
       : t("sync.never");
     byId("message").textContent = state.message || "";
+    const pending = byId("pending-deletions");
+    if (pending) {
+      pending.hidden = !state.pendingDeletions;
+      pending.textContent = state.pendingDeletions ? t("sync.pendingDeletions", state.pendingDeletions) : "";
+    }
 
     const error = byId("main-error");
     error.hidden = !state.error;

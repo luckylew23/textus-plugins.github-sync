@@ -321,6 +321,7 @@ function run() {
     assert.equal(trashEntries.length, 1, "one trash copy: " + trashEntries.join(","));
     assert.ok(trashEntries[0].endsWith("notes/sub/b.md"), "trash keeps the path: " + trashEntries[0]);
     assert.equal(tree.get(trashEntries[0]), shaBeforeDelete, "trash blob is the old blob");
+    assert.deepEqual(plugin.pendingDeletions, {}, "the mark is cleared once GitHub has the deletion");
     // The local file was deleted by the user themselves; nothing to keep here.
 
     // -- conflict both ways: winner stays, loser goes to .trash --------------

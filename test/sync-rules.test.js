@@ -261,3 +261,41 @@ test("the module Textus loads still activates", () => {
   assert.equal(typeof host.activate, "function");
   assert.equal(host.activate.length, 1);
 });
+
+// --- deletion marks --------------------------------------------------------
+
+const { carryDeletions } = require("../host.js");
+
+const mapOf = (paths) => new Map(paths.map((p) => [p, { sha: p + "-sha" }]));
+
+test("a file gone from the folder but in the base is marked for deletion", () => {
+  const { base, pending } = carryDeletions(
+    { "a.md": "sha-a", "b.md": "sha-b" },
+    {},
+    mapOf(["b.md"]),
+    mapOf(["a.md", "b.md"]),
+    1000,
+  );
+  assert.deepEqual(pending, { "a.md": 1000 });
+  assert.deepEqual(base, { "a.md": "sha-a", "b.md": "sha-b" });
+});
+
+test("a mark keeps deleting after the base forgot the file", () => {
+  const { base, pending } = carryDeletions(
+    {},
+    { "a.md": 500 },
+    mapOf([]),
+    mapOf(["a.md"]),
+    2000,
+  );
+  assert.deepEqual(pending, { "a.md": 500 });
+  // Without the base, the planner is told the hash the remote holds.
+  assert.deepEqual(base, { "a.md": "a.md-sha" });
+});
+
+test("back in the folder, or gone from GitHub, the mark is off", () => {
+  const restored = carryDeletions({}, { "a.md": 500 }, mapOf(["a.md"]), mapOf(["a.md"]), 3000);
+  assert.deepEqual(restored.pending, {});
+  const done = carryDeletions({}, { "a.md": 500 }, mapOf([]), mapOf([]), 3000);
+  assert.deepEqual(done.pending, {});
+});

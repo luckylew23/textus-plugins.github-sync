@@ -85,6 +85,14 @@ Textus 插件：把 Textus 里打开的文件夹和 GitHub 上一个普通仓库
 
 `.obsidian/`：永远不参与同步（平台读不到，插件也不碰远端的那堆文件）。
 
+## 与官方 cloud-sync 的对齐（有意共享的部分）
+
+- **规则语法**：gitignore 子集（`*`/`?`/`[...]`、`dir/`、行首 `/`、`!` 反选、`#` 注释），和 cloud-sync 一致，用户从一个插件换到另一个不用重学
+- **作用域模型**：规则引擎 + 硬排除（`.trash/`、`.git/`、`.textus/`）+ 大小上限，cloud-sync 也是"自己的规则 + 用户规则"两层
+- **`.gitignore` 只读**：cloud-sync 同样只读（插件写不了点文件），规则永远由用户维护
+- **删除标记（pending）**：cloud-sync 用 `pending` 记录"已存但未发布"的块，重启后接着做；我们用同名的 `kv/pending` 记录"本地已删、GitHub 未删"的路径，直到仓库里也没了才清除——base 重建、提交失败、离线中断都不会丢
+- **回收站带时间**：cloud-sync 的历史/回收站条目带 `deletedAt`；我们的 `.trash/<YYYYMMDD-HHMMSS>/` 结构同源，保留策略也照它的口径（一天内每小时、之后每天、每文件上限）
+
 ## 发布流程
 
 1. 改 `textus-plugin.json` 的 `version` + `host.js` 的 `VERSION`（两处必须一致）

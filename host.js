@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.20";
+const VERSION = "0.4.21";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -589,6 +589,29 @@ function planTrashCleanup(paths, keepDays, now) {
   return drop.sort();
 }
 
+// Deletions that have not reached GitHub yet, carried between syncs: a
+// file that is in the base and gone from the folder, or one marked before,
+// stays marked until the repository no longer has it. That mark is what
+// keeps "deleted here" alive when the base is rebuilt, or a commit fails
+// halfway. Returns the marks for this sync and a base with the marked
+// paths filled in from the remote, so the planner reads them as deletions.
+function carryDeletions(baseFiles, pending, local, remote, now) {
+  const next = { ...pending };
+  for (const rel of Object.keys(next)) {
+    // Back in the folder: the deletion is off. Gone from the remote too:
+    // done, nothing left to delete.
+    if (local.has(rel) || !remote.has(rel)) delete next[rel];
+  }
+  for (const rel of Object.keys(baseFiles)) {
+    if (!local.has(rel) && remote.has(rel) && !(rel in next)) next[rel] = now;
+  }
+  const base = { ...baseFiles };
+  for (const rel of Object.keys(next)) {
+    if (!(rel in base) && remote.has(rel)) base[rel] = remote.get(rel).sha;
+  }
+  return { base, pending: next };
+}
+
 function plan(input) {
   const { local, remote, base, first, mode, onRemoteDelete, now } = input;
   const result = {
@@ -763,6 +786,9 @@ class GitHubSync {
     this.settle = null;
     this.config = { ...DEFAULTS };
     this.base = { commit: null, files: {} };
+    // Local deletions not yet carried out on GitHub, by path and the time
+    // they were first seen gone: the mark that makes "deleted here" survive.
+    this.pendingDeletions = {};
     this.cache = {};
     this.status = null;
     this.state = {
@@ -771,6 +797,8 @@ class GitHubSync {
       // Whether a token is stored: the panel only asks for the repository
       // list once there is one — asking before would only raise an error.
       hasToken: false,
+      // Deletions seen here and not yet carried out on GitHub.
+      pendingDeletions: 0,
       busy: false,
       error: null,
       message: null,
@@ -838,12 +866,19 @@ class GitHubSync {
     if (base) this.base = { commit: base.commit || null, files: base.files || {} };
     const cache = await this.ctx.storage.project.get("cache");
     if (cache) this.cache = cache;
+    const pending = await this.ctx.storage.project.get("pending");
+    if (pending && pending.deletions) this.pendingDeletions = pending.deletions;
     this.state.configured = Boolean(this.config.owner && this.config.repo);
     this.state.last = this.config.last || null;
     // Remembered so the Settings page can name the account without asking
     // GitHub again; the token itself stays in the secrets store.
     this.state.login = this.config.login || null;
     this.state.hasToken = Boolean(await this.ctx.secrets.get("token"));
+  }
+
+  async persistPending() {
+    await this.ctx.storage.project.set("pending", { deletions: this.pendingDeletions });
+    this.state.pendingDeletions = Object.keys(this.pendingDeletions).length;
   }
 
   async persist() {
@@ -1167,10 +1202,22 @@ class GitHubSync {
 
     const { files: local, tooLarge, excluded, excludedPaths } = await scanLocal(root, rules, maxBytes, signal, this.cache);
 
+    // The deletion marks ride in first: a path marked before but missing
+    // from the base still reads as "deleted here".
+    const carried = carryDeletions(
+      this.base.files,
+      this.pendingDeletions,
+      local,
+      remote,
+      Date.now(),
+    );
+    this.pendingDeletions = carried.pending;
+    await this.persistPending();
+
     let result = plan({
       local,
       remote,
-      base: this.base.files,
+      base: carried.base,
       first: this.base.commit === null,
       mode,
       onRemoteDelete: this.config.onRemoteDelete,
@@ -1182,6 +1229,11 @@ class GitHubSync {
     result.trashPrune = trashPrune;
 
     const { pulled, pushed } = await this.apply(api, root, local, result, signal);
+    // Deletions that just reached GitHub are no longer pending.
+    for (const push of result.pushes) {
+      if (!push.local && push.remote in this.pendingDeletions) delete this.pendingDeletions[push.remote];
+    }
+    await this.persistPending();
 
     this.state.tooLarge = [...tooLarge, ...remoteTooLarge].sort((a, b) => b.size - a.size).slice(0, 50);
     this.state.excluded = excluded;
@@ -1471,4 +1523,5 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports.effectiveRulesNow = effectiveRulesNow;
   module.exports.parseTrashStamp = parseTrashStamp;
   module.exports.planTrashCleanup = planTrashCleanup;
+  module.exports.carryDeletions = carryDeletions;
 }
