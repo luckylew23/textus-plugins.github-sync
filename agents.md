@@ -68,6 +68,7 @@ Textus 插件：把 Textus 里打开的文件夹和 GitHub 上一个普通仓库
    - "两边都留" = GitHub 那份进仓库 `.trash`，本地那份照常推
    - 时间戳精确到秒（`YYYYMMDD-HHMMSS`），一次同步一个目录，保留原目录结构
 4. **首连两边都有内容先问**（以哪边为准 / 只发 / 只收），不悄悄覆盖
+5. **仓库 `.trash` 有保留策略**：`keepDays` 默认 90（0=永久）；`planTrashCleanup()` 按"一天内每小时留一个、之后每天留一个、每文件最多 200 个"算出该删的，删的时候作为 tree 条目（sha: null）**搭在本次同步的同一个 commit 里**，没有其他改动时也会单独提交一次（0.4.17）
 
 同步引擎：对每个文件本地算 git blob sha（`sha1("blob " + len + "\0" + content)`），与远端 tree、base 三方比对；只传变化的。上传顺序：先下载后上传，删除先于 commit，一次同步一个 commit。
 
