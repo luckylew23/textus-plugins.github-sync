@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.19";
+const VERSION = "0.4.20";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -596,6 +596,10 @@ function plan(input) {
     pushes: [], // {local, remote} - local === null deletes the remote path
     localDeletes: [], // {local}
     conflicts: [], // {path, kind, remoteSha}
+    // Paths both sides already hold with the same hash: the base must
+    // record them, or a later sync reads them as new on the remote side and
+    // downloads what the person deleted here.
+    agreed: [], // {path, sha}
     trash: [], // {path, sha} - the GitHub copy of a version this sync discards
     trashLocal: [], // {from, to} - the local copy of a version this sync discards
     dropBase: [],
@@ -620,7 +624,10 @@ function plan(input) {
     if (first) {
       // First connection: the mode decides for a path both sides have.
       if (mine && theirs) {
-        if (mine.sha === theirs.sha) result.unchanged += 1;
+        if (mine.sha === theirs.sha) {
+          result.unchanged += 1;
+          result.agreed.push({ path: rel, sha: mine.sha });
+        }
         else if (mode === "push") {
           keepRemote(rel);
           push(rel);
@@ -645,6 +652,7 @@ function plan(input) {
     if (mine && theirs) {
       if (mine.sha === theirs.sha) {
         result.unchanged += 1;
+        result.agreed.push({ path: rel, sha: mine.sha });
         continue;
       }
       const localChanged = mine.sha !== agreed;
@@ -1231,6 +1239,9 @@ class GitHubSync {
     for (const deletion of result.localDeletes) touched.add(deletion.local);
     for (const drop of result.dropBase) touched.add(drop);
     for (const [rel, sha] of Object.entries(this.base.files)) if (!touched.has(rel)) next[rel] = sha;
+    // What both sides already held the same way is part of the base too —
+    // without it a first sync left most of the folder out of the record.
+    for (const agreed of result.agreed || []) if (!touched.has(agreed.path)) next[agreed.path] = agreed.sha;
 
     let pulled = 0;
     // Keep what this sync is about to replace or remove, before it touches

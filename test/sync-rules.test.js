@@ -147,6 +147,16 @@ test("unchanged files cost nothing", () => {
   assert.equal(result.pushes.length + result.pulls.length + result.localDeletes.length, 0);
 });
 
+// The base is not only what moved: a file both sides already held the same
+// way belongs in it, or the next sync reads it as new on GitHub and brings
+// back what was deleted here.
+test("files both sides agree on are part of the base", () => {
+  const normal = run({ local: { "a.md": A }, remote: { "a.md": A }, base: {} });
+  assert.deepEqual(normal.agreed, [{ path: "a.md", sha: A }]);
+  const first = run({ local: { "a.md": A }, remote: { "a.md": A }, first: true });
+  assert.deepEqual(first.agreed, [{ path: "a.md", sha: A }]);
+});
+
 test("first connection: the chosen side decides, and a merge asks", () => {
   const same = run({ local: { "a.md": A }, remote: { "a.md": A }, first: true });
   assert.equal(same.unchanged, 1);

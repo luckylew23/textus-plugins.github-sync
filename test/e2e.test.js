@@ -285,6 +285,11 @@ function run() {
     assert.ok(!tree.has(".textus/plugins/luckylew23.github-sync/state.json"), ".textus never syncs");
     assert.ok(!tree.has(".git/HEAD"), ".git never syncs");
     assert.ok(plugin.base.commit, "base recorded");
+    assert.equal(
+      Object.keys(plugin.base.files).length,
+      3,
+      "the base holds every file both sides agree on: " + JSON.stringify(Object.keys(plugin.base.files)),
+    );
 
     // -- local change and addition: one more commit -------------------------
     put("notes/a.md", "# alpha, revised\n");
