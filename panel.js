@@ -240,6 +240,7 @@
     fill("rules", config.customRules || "");
     byId("gitignore").checked = config.gitignore !== false;
     byId("show-last-files").checked = config.showLastFiles === true;
+    fill("keep-days", String(config.keepDays ?? 90));
     fill("commit-message", config.commitMessage || "");
 
     byId("settings-error").textContent = state.error || "";
@@ -367,6 +368,7 @@
       customRules: byId("rules").value,
       gitignore: byId("gitignore").checked,
       showLastFiles: byId("show-last-files").checked,
+      keepDays: Number(byId("keep-days").value) || 0,
       commitMessage: byId("commit-message").value,
     });
   });

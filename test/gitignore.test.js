@@ -44,3 +44,58 @@ test("with the switch off, only the typed rules apply", () => {
   assert.equal(excluded(".trash/20261126-040506/a.md", rules), true);
   assert.equal(excluded("notes/a.md", rules), false);
 });
+
+// --- trash retention -------------------------------------------------------
+
+const { parseTrashStamp, planTrashCleanup } = require("../host.js");
+
+const NOW = new Date(2026, 11, 1, 20, 0, 0).getTime();
+const stamp = (at) => {
+  const d = new Date(at);
+  const p = (n) => String(n).padStart(2, "0");
+  return (
+    d.getFullYear() +
+    p(d.getMonth() + 1) +
+    p(d.getDate()) +
+    "-" +
+    p(d.getHours()) +
+    p(d.getMinutes()) +
+    p(d.getSeconds())
+  );
+};
+const trash = (at, path = "notes/a.md") => ".trash/" + stamp(at) + "/" + path;
+const HOUR = 3600000;
+const DAY = 86400000;
+
+test("a trash path tells its age and its original path", () => {
+  const parsed = parseTrashStamp(trash(NOW - 5 * DAY, "Arch/x.md"));
+  assert.equal(parsed.original, "Arch/x.md");
+  assert.equal(parsed.at, new Date(2026, 10, 26, 20, 0, 0).getTime());
+  assert.equal(parseTrashStamp("notes/a.md"), null);
+});
+
+test("within the first day one copy an hour is kept", () => {
+  const paths = [trash(NOW - 3 * HOUR), trash(NOW - 3 * HOUR + 600000), trash(NOW - 2 * HOUR)];
+  const drop = planTrashCleanup(paths, 90, NOW);
+  assert.deepEqual(drop, [trash(NOW - 3 * HOUR)]);
+});
+
+test("after the first day one copy a day is kept", () => {
+  // The newest of a day survives; the earlier copy of the same day goes.
+  const paths = [trash(NOW - 3 * DAY), trash(NOW - 3 * DAY + 2 * HOUR), trash(NOW - 2 * DAY)];
+  const drop = planTrashCleanup(paths, 90, NOW);
+  assert.deepEqual(drop, [trash(NOW - 3 * DAY)]);
+});
+
+test("nothing older than keepDays survives, and 0 keeps everything", () => {
+  const paths = [trash(NOW - 100 * DAY), trash(NOW - 89 * DAY)];
+  assert.deepEqual(planTrashCleanup(paths, 90, NOW), [trash(NOW - 100 * DAY)]);
+  assert.deepEqual(planTrashCleanup(paths, 0, NOW), []);
+});
+
+test("each file is capped at 200 copies", () => {
+  const paths = [];
+  for (let i = 0; i < 260; i++) paths.push(trash(NOW - i * DAY - 1));
+  const drop = planTrashCleanup(paths, 0, NOW);
+  assert.equal(drop.length, 60);
+});

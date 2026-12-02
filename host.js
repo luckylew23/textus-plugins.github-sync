@@ -27,7 +27,7 @@ const STATUS_ID = PLUGIN_ID + ".status";
 const API = "https://api.github.com";
 // GitHub's REST API refuses every request without a User-Agent header
 // ("Request blocked"), so it goes on explicitly with every one.
-const VERSION = "0.4.16";
+const VERSION = "0.4.17";
 const PUSH_RETRIES = 3;
 const MAX_BLOB = 32 * 1024 * 1024;
 const DEFAULT_MAX_FILE = 32 * 1024 * 1024;
@@ -89,6 +89,8 @@ const DEFAULTS = {
   // The last sync's file list under the buttons — opt-in: a narrow sidebar
   // is not the place for a list nobody asked to see.
   showLastFiles: false,
+  // Days the repository's .trash copies are kept; 0 keeps them forever.
+  keepDays: 90,
   autoPush: true,
   autoPull: true,
   pullMinutes: 5,
@@ -528,6 +530,65 @@ function trashPath(rel, now) {
   return TRASH_DIR + trashStamp(now) + "/" + rel;
 }
 
+// A trash copy's path is .trash/YYYYMMDD-HHMMSS/<original path>; the stamp
+// is what its age and its grouping are read from.
+function parseTrashStamp(path) {
+  const match = /^\.trash\/(\d{8})-(\d{6})\/(.+)$/.exec(path);
+  if (!match) return null;
+  const [, day, time, original] = match;
+  const at = new Date(
+    Number(day.slice(0, 4)),
+    Number(day.slice(4, 6)) - 1,
+    Number(day.slice(6, 8)),
+    Number(time.slice(0, 2)),
+    Number(time.slice(2, 4)),
+    Number(time.slice(4, 6)),
+  ).getTime();
+  return Number.isFinite(at) ? { at, original } : null;
+}
+
+// Which trash copies to drop: for each discarded file keep one an hour
+// through the first day, then one a day, at most 200, and nothing older
+// than keepDays (0 keeps everything forever). The newest of a bucket is
+// the one kept; the rest of the bucket goes first.
+function planTrashCleanup(paths, keepDays, now) {
+  const HOUR = 3600000;
+  const DAY = 86400000;
+  const cutoff = keepDays > 0 ? now - keepDays * DAY : null;
+  const byFile = new Map();
+  for (const path of paths) {
+    const parsed = parseTrashStamp(path);
+    if (!parsed) continue;
+    if (!byFile.has(parsed.original)) byFile.set(parsed.original, []);
+    byFile.get(parsed.original).push({ path, at: parsed.at });
+  }
+  const drop = [];
+  for (const copies of byFile.values()) {
+    copies.sort((a, b) => b.at - a.at);
+    let lastHour = null;
+    let lastDay = null;
+    let kept = 0;
+    for (const copy of copies) {
+      if (cutoff !== null && copy.at < cutoff) {
+        drop.push(copy.path);
+        continue;
+      }
+      const hour = Math.floor(copy.at / HOUR);
+      const day = Math.floor(copy.at / DAY);
+      // Inside the first day an hour is a bucket; after it, a day is.
+      const firstDay = copy.at >= now - DAY;
+      if (kept >= 200 || (firstDay ? hour === lastHour : day === lastDay)) {
+        drop.push(copy.path);
+        continue;
+      }
+      if (firstDay) lastHour = hour;
+      else lastDay = day;
+      kept += 1;
+    }
+  }
+  return drop.sort();
+}
+
 function plan(input) {
   const { local, remote, base, first, mode, onRemoteDelete, now } = input;
   const result = {
@@ -918,6 +979,7 @@ class GitHubSync {
           gitignore: message.gitignore !== false,
           commitMessage: String(message.commitMessage || "").trim(),
           showLastFiles: message.showLastFiles === true,
+          keepDays: Math.min(3650, Math.max(0, Math.round(Number(message.keepDays) || 0))),
         };
         delete this.config.rules;
         delete this.config.exclude;
@@ -1067,6 +1129,13 @@ class GitHubSync {
     this.progress("read", 0, 1);
     const head = await api.branchHead(this.config.branch, signal);
     const remote = head ? await api.treeBlobs(head.tree, signal) : new Map();
+    // The repository's trash is read before the exclusions take it out of
+    // the map: what is past its keeping goes in the same commit.
+    const trashPrune = planTrashCleanup(
+      [...remote.keys()].filter((rel) => rel.startsWith(TRASH_DIR)),
+      this.config.keepDays,
+      Date.now(),
+    );
 
     // A rule that leaves a path out on this side has to leave it out on the
     // other side too, or one side would delete what the other keeps.
@@ -1102,6 +1171,7 @@ class GitHubSync {
     if (result.conflicts.length && this.config.conflictPolicy !== "ask") {
       result = applyPolicy(result, this.config.conflictPolicy);
     }
+    result.trashPrune = trashPrune;
 
     const { pulled, pushed } = await this.apply(api, root, local, result, signal);
 
@@ -1189,7 +1259,7 @@ class GitHubSync {
       delete next[deletion.local];
     }
 
-    if (result.pushes.length === 0) {
+    if (result.pushes.length === 0 && !(result.trashPrune || []).length) {
       this.base = { commit: this.base.commit, files: next };
       await this.ctx.storage.project.set("base", this.base);
       return { pulled, pushed: 0 };
@@ -1213,6 +1283,9 @@ class GitHubSync {
     // repository's own .trash in the same commit. Their blobs are already in
     // the repository, so each costs one tree entry and no upload.
     for (const keep of result.trash) entries.push({ path: keep.path, sha: keep.sha });
+    // Expired trash copies go in this commit too — a tree entry with no
+    // sha is a deletion.
+    for (const path of result.trashPrune || []) entries.push({ path, sha: null });
 
     const message = this.config.commitMessage || this.t("commit.default", shas.size);
     let head = await api.branchHead(this.config.branch, signal);
@@ -1385,4 +1458,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports.withTrashRule = withTrashRule;
   module.exports.DEFAULT_CUSTOM_RULES = DEFAULT_CUSTOM_RULES;
   module.exports.effectiveRulesNow = effectiveRulesNow;
+  module.exports.parseTrashStamp = parseTrashStamp;
+  module.exports.planTrashCleanup = planTrashCleanup;
 }
